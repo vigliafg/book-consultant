@@ -1,4 +1,4 @@
-"""Editor: sezioni collassabili, blocchi costruiti in modo lazy, selezione."""
+"""Editor: sezioni collassabili, blocchi lazy, indice, segnalibri, focus."""
 
 from __future__ import annotations
 
@@ -7,11 +7,12 @@ import asyncio
 import flet as ft
 
 from ..config import AppPaths
-from ..editor import EditorState, SectionNode
+from ..editor import EditorState, OutlineEntry, SectionNode
 from ..repo import ValidationError
 from . import theme
 
 AUTOSAVE_TICK = 0.25
+INDEX_WIDTH = 280
 
 
 class EditorView:
@@ -33,8 +34,68 @@ class EditorView:
         self.project_label = ft.Text("", size=13, weight=ft.FontWeight.W_600)
         self.document_label = ft.Text("", size=11, color=theme.MUTED)
         self.selection_label = ft.Text("", size=11, color=theme.ACCENT)
+        self.focus_label = ft.Text("", size=12, color=theme.ACCENT)
+        self.title_block = ft.Column(
+            spacing=0, controls=[self.project_label, self.document_label]
+        )
+        self.index_panel = ft.Container(
+            width=INDEX_WIDTH,
+            visible=False,
+            bgcolor=theme.PANEL_ALT,
+            border=ft.Border.only(left=ft.BorderSide(1, theme.BORDER)),
+            padding=ft.Padding.only(left=8, right=8, top=10, bottom=10),
+        )
+        self.work_area = ft.Row(
+            expand=True,
+            spacing=0,
+            controls=[
+                ft.Container(expand=True, content=self.body),
+                self.index_panel,
+            ],
+        )
+        self.focus_banner = ft.Container(
+            visible=False,
+            padding=ft.Padding.only(left=6, right=6, top=2, bottom=6),
+            content=ft.Row(
+                spacing=8,
+                vertical_alignment=ft.CrossAxisAlignment.CENTER,
+                controls=[
+                    ft.Icon(ft.Icons.CENTER_FOCUS_STRONG, size=16,
+                            color=theme.ACCENT),
+                    self.focus_label,
+                    ft.Container(expand=True),
+                    ft.TextButton(
+                        "Esci dal focus",
+                        icon=ft.Icons.FULLSCREEN_EXIT,
+                        on_click=lambda _: self.exit_focus(),
+                    ),
+                ],
+            ),
+        )
+        self.section_button = ft.Button(
+            "Sezione",
+            icon=ft.Icons.PLAYLIST_ADD,
+            on_click=lambda _: self._add_section_dialog(None),
+            disabled=self.state is None or not self.state.is_open,
+        )
+        self.actions = self._actions_row()
+        self.index_icon = ft.IconButton(
+            icon=ft.Icons.TOC,
+            tooltip="Indice e segnalibri",
+            icon_color=theme.MUTED,
+            on_click=lambda _: self.toggle_index(),
+        )
+        self.focus_icon = ft.IconButton(
+            icon=ft.Icons.CENTER_FOCUS_WEAK,
+            tooltip="Modalità focus",
+            icon_color=theme.MUTED,
+            on_click=lambda _: self.toggle_focus(),
+        )
         self.block_rows: dict[str, ft.Container] = {}
         self.block_icons: dict[str, ft.IconButton] = {}
+        self.index_open = False
+        self.focus_mode = False
+        self.focused_section_id: str | None = None
         self._dirty = False
         self._closed = False
         self._started = False
@@ -45,7 +106,10 @@ class EditorView:
         if not self._started:
             self._started = True
             self.page.run_task(self._autosave_loop)
+        if self.focus_mode and self.focused_section_id:
+            self.jump_to(self.focused_section_id)
         self._sync_header()
+        self._sync_chrome()
         self._refresh_body()
         return ft.Container(
             expand=True,
@@ -54,42 +118,69 @@ class EditorView:
                 expand=True,
                 spacing=8,
                 controls=[
-                    self._toolbar(),
+                    self._header(),
                     ft.Container(height=1, bgcolor=theme.BORDER),
-                    self.body,
+                    self.actions,
+                    self.focus_banner,
+                    self.work_area,
                 ],
             ),
         )
 
-    def _toolbar(self) -> ft.Control:
+    def _header(self) -> ft.Control:
         return ft.Row(
             spacing=10,
             vertical_alignment=ft.CrossAxisAlignment.CENTER,
             controls=[
                 ft.Icon(ft.Icons.EDIT_NOTE, size=20, color=theme.ACCENT),
-                ft.Column(
-                    spacing=0,
-                    controls=[self.project_label, self.document_label],
-                ),
+                self.title_block,
                 ft.Container(expand=True),
                 self.selection_label,
                 self.status,
-                ft.OutlinedButton(
+                ft.IconButton(
+                    icon=ft.Icons.SAVE,
+                    tooltip="Salva ora (Ctrl+S)",
+                    icon_color=theme.MUTED,
+                    on_click=lambda _: self.save_now(),
+                ),
+                self.index_icon,
+                self.focus_icon,
+            ],
+        )
+
+    def _actions_row(self) -> ft.Control:
+        return ft.Row(
+            spacing=4,
+            vertical_alignment=ft.CrossAxisAlignment.CENTER,
+            controls=[
+                ft.TextButton(
                     "Progetti",
                     icon=ft.Icons.FOLDER_OPEN,
                     on_click=self._open_projects_dialog,
                 ),
-                ft.Button(
+                ft.TextButton(
                     "Nuovo progetto",
                     icon=ft.Icons.ADD,
                     on_click=self._new_project_dialog,
                 ),
-                ft.Button(
-                    "Sezione",
-                    icon=ft.Icons.PLAYLIST_ADD,
-                    on_click=lambda _: self._add_section_dialog(None),
-                    disabled=self.state is None or not self.state.is_open,
+                self.section_button,
+                ft.Container(width=10),
+                ft.IconButton(
+                    icon=ft.Icons.COMPRESS,
+                    tooltip="Collassa tutto",
+                    icon_size=18,
+                    icon_color=theme.MUTED,
+                    on_click=lambda _: self.collapse_all(),
                 ),
+                ft.IconButton(
+                    icon=ft.Icons.EXPAND,
+                    tooltip="Espandi tutto",
+                    icon_size=18,
+                    icon_color=theme.MUTED,
+                    on_click=lambda _: self.expand_all(),
+                ),
+                ft.Container(expand=True),
+                ft.Text("Ctrl+S salva", size=10, color=theme.BORDER),
             ],
         )
 
@@ -104,7 +195,8 @@ class EditorView:
                 f"{self.state.repos.sections.count_for_document(self.state.document.id)}"
                 " sezioni"
             )
-        self.status.value = "Salvato" if not self._dirty else "Modifiche in sospeso"
+        self._sync_status()
+        self.section_button.disabled = self.state is None or not self.state.is_open
         if self.on_project_change is not None:
             name = (
                 self.state.project.name
@@ -113,8 +205,52 @@ class EditorView:
             )
             self.on_project_change(name)
 
+    def _sync_status(self) -> None:
+        if self.state is None or not self.state.is_open:
+            self.status.value = ""
+            self.status.color = theme.MUTED
+            return
+        if self._dirty or self.state.has_pending():
+            self.status.value = "Modifiche in sospeso"
+            self.status.color = theme.YELLOW
+            return
+        self.status.value = f"Salvato · {self._revision_info()}"
+        self.status.color = theme.MUTED
+
+    def _revision_info(self) -> str:
+        if self.state is None or not self.state.is_open:
+            return ""
+        document_id = self.state.document.id
+        count = self.state.repos.revisions.count(document_id)
+        latest = self.state.repos.revisions.latest(document_id)
+        stamp = _clock(latest.created_at) if latest is not None else ""
+        return f"rev {count} · {stamp}" if stamp else f"rev {count}"
+
+    def _sync_chrome(self) -> None:
+        open_ = self.state is not None and self.state.is_open
+        self.title_block.visible = not self.focus_mode
+        self.actions.visible = not self.focus_mode
+        self.focus_banner.visible = self.focus_mode
+        self.index_panel.visible = self.index_open and open_ and not self.focus_mode
+        self.index_icon.icon = ft.Icons.CLOSE if self.index_open else ft.Icons.TOC
+        self.index_icon.tooltip = (
+            "Chiudi indice" if self.index_open else "Indice e segnalibri"
+        )
+        self.focus_icon.icon = (
+            ft.Icons.CLOSE if self.focus_mode else ft.Icons.CENTER_FOCUS_WEAK
+        )
+        self.focus_icon.tooltip = (
+            "Esci dal focus" if self.focus_mode else "Modalità focus"
+        )
+        if self.focus_mode:
+            title = self._section_title(self.focused_section_id)
+            self.focus_label.value = (
+                f"Modalità focus · {title}" if title else "Modalità focus"
+            )
+
     def _refresh_body(self) -> None:
         self.body.controls = self._body_controls()
+        self._sync_index()
         if self._started:
             self.page.update()
 
@@ -207,6 +343,32 @@ class EditorView:
                         color=theme.BORDER,
                     ),
                     ft.IconButton(
+                        icon=(
+                            ft.Icons.STAR
+                            if section.bookmarked
+                            else ft.Icons.STAR_BORDER
+                        ),
+                        icon_size=16,
+                        tooltip=(
+                            "Rimuovi segnalibro"
+                            if section.bookmarked
+                            else "Aggiungi segnalibro"
+                        ),
+                        icon_color=(
+                            theme.YELLOW if section.bookmarked else theme.MUTED
+                        ),
+                        on_click=lambda _, sid=section.id: (
+                            self._toggle_bookmark(sid)
+                        ),
+                    ),
+                    ft.IconButton(
+                        icon=ft.Icons.CENTER_FOCUS_WEAK,
+                        icon_size=16,
+                        tooltip="Focus su questa sezione",
+                        icon_color=theme.MUTED,
+                        on_click=lambda _, sid=section.id: self.enter_focus(sid),
+                    ),
+                    ft.IconButton(
                         icon=ft.Icons.ADD,
                         icon_size=16,
                         tooltip="Aggiungi blocco",
@@ -294,6 +456,147 @@ class EditorView:
         self.block_icons[block.id] = icon
         return row
 
+    # --- indice ---------------------------------------------------------
+
+    def _sync_index(self) -> None:
+        if not self.index_open or self.focus_mode:
+            self.index_panel.visible = False
+            return
+        if self.state is None or not self.state.is_open:
+            self.index_panel.visible = False
+            return
+        self.index_panel.content = self._index_content()
+        self.index_panel.visible = True
+
+    def _index_content(self) -> ft.Control:
+        assert self.state is not None
+        bookmarks = self.state.bookmarks()
+        entries = self.state.outline()
+        controls: list[ft.Control] = [
+            ft.Row(
+                spacing=2,
+                vertical_alignment=ft.CrossAxisAlignment.CENTER,
+                controls=[
+                    ft.Text("Indice", size=13, weight=ft.FontWeight.W_600),
+                    ft.Container(expand=True),
+                    ft.IconButton(
+                        icon=ft.Icons.COMPRESS,
+                        icon_size=16,
+                        tooltip="Collassa tutto",
+                        icon_color=theme.MUTED,
+                        on_click=lambda _: self.collapse_all(),
+                    ),
+                    ft.IconButton(
+                        icon=ft.Icons.EXPAND,
+                        icon_size=16,
+                        tooltip="Espandi tutto",
+                        icon_color=theme.MUTED,
+                        on_click=lambda _: self.expand_all(),
+                    ),
+                    ft.IconButton(
+                        icon=ft.Icons.CLOSE,
+                        icon_size=16,
+                        tooltip="Chiudi indice",
+                        icon_color=theme.MUTED,
+                        on_click=lambda _: self.toggle_index(),
+                    ),
+                ],
+            ),
+            ft.Container(height=1, bgcolor=theme.BORDER),
+        ]
+        if bookmarks:
+            controls.append(
+                ft.Text("Segnalibri", size=11, color=theme.YELLOW)
+            )
+            controls.extend(
+                self._index_row(entry, bookmark_group=True)
+                for entry in bookmarks
+            )
+            controls.append(ft.Container(height=1, bgcolor=theme.BORDER))
+        controls.append(ft.Text("Sezioni", size=11, color=theme.MUTED))
+        if not entries:
+            controls.append(
+                ft.Text("Nessuna sezione.", size=11, color=theme.BORDER)
+            )
+        controls.extend(self._index_row(entry) for entry in entries)
+        if not bookmarks:
+            controls.append(
+                ft.Container(
+                    padding=ft.Padding.only(top=8),
+                    content=ft.Text(
+                        "Nessun segnalibro: usa la stella su una sezione.",
+                        size=10,
+                        color=theme.BORDER,
+                    ),
+                )
+            )
+        return ft.Column(
+            scroll=ft.ScrollMode.AUTO, spacing=3, expand=True, controls=controls
+        )
+
+    def _index_row(
+        self, entry: OutlineEntry, *, bookmark_group: bool = False
+    ) -> ft.Control:
+        section = entry.section
+        focused = section.id == self.focused_section_id
+        return ft.Container(
+            padding=ft.Padding.only(
+                left=4 + (0 if bookmark_group else entry.depth * 14),
+                right=2,
+                top=2,
+                bottom=2,
+            ),
+            border_radius=6,
+            bgcolor=theme.PANEL if focused else ft.Colors.TRANSPARENT,
+            on_click=lambda _, sid=section.id: self.jump_to(sid),
+            content=ft.Row(
+                spacing=4,
+                vertical_alignment=ft.CrossAxisAlignment.CENTER,
+                controls=[
+                    ft.Icon(
+                        ft.Icons.STAR
+                        if section.bookmarked
+                        else ft.Icons.DESCRIPTION_OUTLINED,
+                        size=13,
+                        color=theme.YELLOW if section.bookmarked else theme.BORDER,
+                    ),
+                    ft.Container(
+                        expand=True,
+                        content=ft.Text(
+                            section.title or "Senza titolo",
+                            size=12,
+                            weight=ft.FontWeight.W_500,
+                            max_lines=1,
+                            overflow=ft.TextOverflow.ELLIPSIS,
+                            color=theme.ACCENT if focused else theme.TEXT,
+                        ),
+                    ),
+                    ft.IconButton(
+                        icon=(
+                            ft.Icons.STAR
+                            if section.bookmarked
+                            else ft.Icons.STAR_BORDER
+                        ),
+                        icon_size=13,
+                        tooltip="Segnalibro",
+                        icon_color=(
+                            theme.YELLOW if section.bookmarked else theme.MUTED
+                        ),
+                        on_click=lambda _, sid=section.id: (
+                            self._toggle_bookmark(sid)
+                        ),
+                    ),
+                    ft.IconButton(
+                        icon=ft.Icons.CENTER_FOCUS_WEAK,
+                        icon_size=13,
+                        tooltip="Focus",
+                        icon_color=theme.MUTED,
+                        on_click=lambda _, sid=section.id: self.enter_focus(sid),
+                    ),
+                ],
+            ),
+        )
+
     # --- azioni ---------------------------------------------------------
 
     def _on_text(self, block_id: str, text: str) -> None:
@@ -306,6 +609,7 @@ class EditorView:
         if not self._dirty:
             self._dirty = True
             self.status.value = "Modifiche in sospeso"
+            self.status.color = theme.YELLOW
             self.page.update(self.status)
 
     def _toggle_block(self, block_id: str) -> None:
@@ -360,6 +664,108 @@ class EditorView:
         self.state.add_section(title, parent_id)
         self._refresh_body()
 
+    def collapse_all(self) -> None:
+        if self.state is None or not self.state.is_open:
+            return
+        self.state.collapse_all()
+        self._refresh_body()
+
+    def expand_all(self) -> None:
+        if self.state is None or not self.state.is_open:
+            return
+        self.state.expand_all()
+        self._refresh_body()
+
+    def toggle_index(self) -> None:
+        self.index_open = not self.index_open
+        self._sync_chrome()
+        self._refresh_body()
+
+    def jump_to(self, section_id: str) -> None:
+        """Porta la sezione in vista: espande gli antenati, collassa il resto."""
+        if self.state is None or not self.state.is_open:
+            return
+        try:
+            self.state.focus_section(section_id)
+        except ValidationError:
+            return
+        self.focused_section_id = section_id
+        self._refresh_body()
+
+    def enter_focus(self, section_id: str | None = None) -> None:
+        if self.state is None or not self.state.is_open:
+            return
+        target = section_id or self.focused_section_id or self._first_section_id()
+        if target is None:
+            return
+        self.jump_to(target)
+        self.focused_section_id = target
+        self.focus_mode = True
+        self._sync_chrome()
+        self._refresh_body()
+
+    def exit_focus(self) -> None:
+        if not self.focus_mode:
+            return
+        self.focus_mode = False
+        self._sync_chrome()
+        self._refresh_body()
+
+    def toggle_focus(self) -> None:
+        if self.focus_mode:
+            self.exit_focus()
+        else:
+            self.enter_focus()
+
+    def _toggle_bookmark(self, section_id: str) -> None:
+        if self.state is None or not self.state.is_open:
+            return
+        try:
+            self.state.toggle_bookmark(section_id)
+        except ValidationError:
+            return
+        self._refresh_body()
+
+    def save_now(self):
+        """Salvataggio esplicito: flush + checkpoint (pulsante o Ctrl+S)."""
+        if self.state is None or not self.state.is_open:
+            return None
+        try:
+            revision = self.state.save_now()
+        except Exception:
+            self.status.value = "Salvataggio non riuscito"
+            self.status.color = theme.RED
+            self.page.update(self.status)
+            return None
+        self._dirty = False
+        self._sync_status()
+        self._sync_index()
+        self.page.update(self.status)
+        return revision
+
+    def handle_key(self, event) -> bool:
+        """Scorciatoie globali: Ctrl+S salva, Esc esce dal focus."""
+        key = str(getattr(event, "key", "") or "").lower()
+        if key == "s" and bool(getattr(event, "ctrl", False)):
+            self.save_now()
+            return True
+        if key == "escape" and self.focus_mode:
+            self.exit_focus()
+            return True
+        return False
+
+    def _section_title(self, section_id: str | None) -> str:
+        if self.state is None or section_id is None:
+            return ""
+        section = self.state.repos.sections.get(section_id)
+        return section.title if section is not None else ""
+
+    def _first_section_id(self) -> str | None:
+        if self.state is None:
+            return None
+        outline = self.state.outline()
+        return outline[0].section.id if outline else None
+
     # --- dialoghi -------------------------------------------------------
 
     def _new_project_dialog(self, _event: ft.Event[ft.Control] | None = None) -> None:
@@ -380,7 +786,10 @@ class EditorView:
                 return
             self.page.pop_dialog()
             self._dirty = False
+            self.focus_mode = False
+            self.focused_section_id = None
             self._sync_header()
+            self._sync_chrome()
             self._refresh_body()
 
         self.page.show_dialog(
@@ -441,7 +850,10 @@ class EditorView:
         self.state.flush()
         self.state.open(project_id)
         self._dirty = False
+        self.focus_mode = False
+        self.focused_section_id = None
         self._sync_header()
+        self._sync_chrome()
         self._refresh_body()
 
     def _add_section_dialog(self, parent_id: str | None) -> None:
@@ -481,11 +893,14 @@ class EditorView:
                 results = self.state.versioning.flush_due()
             except Exception:
                 self.status.value = "Salvataggio non riuscito"
+                self.status.color = theme.RED
                 self.page.update(self.status)
                 continue
-            if results and self._dirty:
+            if not results:
+                continue
+            if any(result.written or result.revision for result in results):
                 self._dirty = False
-                self.status.value = "Salvato"
+                self._sync_status()
                 self.page.update(self.status)
 
     def dispose(self) -> None:
@@ -499,3 +914,8 @@ class EditorView:
             self.state.export_brain(self.paths.brain)
         except Exception:  # pragma: no cover - dipende dal filesystem
             pass
+
+
+def _clock(iso: str) -> str:
+    """Estrae HH:MM da un timestamp ISO, senza dipendere dal fuso."""
+    return iso[11:16] if len(iso) >= 16 else ""

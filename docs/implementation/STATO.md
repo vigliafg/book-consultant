@@ -5,10 +5,10 @@
 ## Ora
 
 - **Fase**: implementazione, ciclo 3.
-- **Ultima ondata completata**: 6 (M3a, editor shell).
-- **Prossima ondata**: **7 — M3b, editor UX (toolbar, focus, indice, segnalibri, autosave UI)**.
+- **Ultima ondata completata**: 7 (M3b, editor UX).
+- **Prossima ondata**: **8 — M3c, `EditorContext` (cursore, selezione, focus/blur, chip)**.
 - **Repository**: `https://github.com/vigliafg/book-consultant`, branch `main`.
-- **Codice applicativo**: shell Flet, database SQLite, repository tipizzati, versioning live, Second Brain e editor con sezioni collassabili e blocchi lazy.
+- **Codice applicativo**: shell Flet, database SQLite, repository tipizzati, versioning live, Second Brain, editor con sezioni collassabili, indice, segnalibri, focus e salvataggio esplicito.
 - **Report**: [`docs/plans/spike-report.md`](../plans/spike-report.md) — esito GO con sei vincoli.
 - **Ciclo 2**: chiuso, handoff in [`DIARIO.md`](DIARIO.md).
 
@@ -45,6 +45,7 @@
 - Snapshot JSON+zlib con `snapshot_version` indipendente da `SCHEMA_VERSION`; le revisioni conservano `base_revision_id` e `summary`.
 - Second Brain come facade unica (`brain.py`): l'indice FTS5 è derivato e si ricostruisce ai checkpoint; il contesto è sempre composto da outline, selezione, fonti e riassunti, con budget di token.
 - Editor separato in `EditorState` (testabile, senza Flet) e `EditorView` (sottile): rendering lazy, patch del singolo controllo, autosave asincrono che chiama `flush_due()`.
+- Indice, segnalibri e focus sono derivati dallo stato dell'editor: `sections.collapsed` e `sections.bookmarked` persistono, nessuna tabella separata; collassa/espandi tutto è una sola transazione; `Ctrl+S` fa flush + checkpoint.
 
 ### Risultati del ciclo 1
 
@@ -74,6 +75,13 @@
 - `EditorState` coperto da 11 test e `EditorView` da 5: collapse persistente, testo durevole, rinomina, selezione, lazy rendering.
 - Verifica a schermo di welcome, progetto con tre sezioni, sezione annidata e sezione collassata senza blocchi costruiti.
 - 140 test verdi; `ruff` pulito.
+
+### Risultati dell'onda 7 (editor UX)
+
+- Indice piatto con profondità, collassa/espandi tutto in transazione, segnalibri persistiti, focus che espande gli antenati e collassa il resto.
+- `save_now` (Ctrl+S) fa flush e checkpoint; lo stato mostra “Salvato · rev N · HH:MM” oppure “Modifiche in sospeso”.
+- 7 test nuovi su `EditorState` e 6 su `EditorView`; 153 test verdi; `ruff` pulito.
+- Verifica a schermo di toolbar, indice con segnalibri e modalità focus.
 
 ### Da M0 (vincolanti)
 

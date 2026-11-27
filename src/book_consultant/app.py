@@ -36,6 +36,7 @@ def main(page: ft.Page) -> None:
 
     shell = Shell(page, paths, settings, db_status, conn)
     page.on_disconnect = shell.on_disconnect
+    page.on_keyboard_event = shell.on_key
     page.add(shell.build())
 
     if settings.theme_mode == "light":

@@ -136,6 +136,99 @@ def test_checkpoint_reindexes_brain(env):
     assert env.repos.revisions.count(env.state.document.id) >= 2
 
 
+def test_outline_is_flat_in_reading_order(env):
+    state = env.state
+    root = state.tree()[0].section
+    state.rename_section(root.id, "Parte prima")
+    child = state.add_section("Capitolo annidato", root.id)
+    sibling = state.add_section("Parte seconda")
+
+    outline = state.outline()
+    assert [entry.section.id for entry in outline] == [
+        root.id,
+        child.id,
+        sibling.id,
+    ]
+    assert [entry.depth for entry in outline] == [0, 1, 0]
+    assert outline[1].block_count == 0
+
+
+def test_collapse_all_and_expand_all(env):
+    state = env.state
+    root = state.tree()[0].section
+    child = state.add_section("Figlia", root.id)
+    state.add_section("Altra")
+
+    assert state.collapse_all() >= 1
+    assert all(node.section.collapsed for node in state.outline())
+    # Una seconda chiamata non cambia nulla: nessuna riga aggiornata.
+    assert state.collapse_all() == 0
+
+    assert state.expand_all() >= 1
+    assert not any(node.section.collapsed for node in state.outline())
+    assert state.toggle_section(child.id) is True
+
+
+def test_bookmarks_toggle_and_keep_outline_order(env):
+    state = env.state
+    root = state.tree()[0].section
+    second = state.add_section("Seconda")
+
+    assert state.bookmarks() == []
+    assert state.toggle_bookmark(second.id) is True
+    assert state.toggle_bookmark(root.id) is True
+    assert [entry.section.id for entry in state.bookmarks()] == [
+        root.id,
+        second.id,
+    ]
+    assert state.toggle_bookmark(second.id) is False
+    assert [entry.section.id for entry in state.bookmarks()] == [root.id]
+
+    reopened = EditorState(env.conn, project_id=state.project.id)
+    assert [entry.section.id for entry in reopened.bookmarks()] == [root.id]
+
+
+def test_focus_section_expands_ancestors_and_collapses_rest(env):
+    state = env.state
+    root = state.tree()[0].section
+    child = state.add_section("Figlia", root.id)
+    grandchild = state.add_section("Nipote", child.id)
+    other = state.add_section("Altra parte")
+    state.collapse_all()
+
+    assert state.focus_section(grandchild.id) is True
+
+    by_id = {entry.section.id: entry.section for entry in state.outline()}
+    assert by_id[grandchild.id].collapsed is False
+    assert by_id[child.id].collapsed is False
+    assert by_id[root.id].collapsed is False
+    assert by_id[other.id].collapsed is True
+
+
+def test_save_now_flushes_and_creates_checkpoint(env):
+    state = env.state
+    block = _blocks(state)[0]
+    state.set_block_text(block.id, "Testo da salvare a mano")
+    before = env.repos.revisions.count(state.document.id)
+
+    revision = state.save_now()
+
+    assert revision is not None
+    assert revision.kind == "checkpoint"
+    assert revision.summary == "Salvataggio manuale"
+    assert env.repos.revisions.count(state.document.id) == before + 1
+    assert not state.has_pending()
+    assert _blocks(state)[0].text == "Testo da salvare a mano"
+
+
+def test_save_now_without_project_returns_none(env, tmp_path):
+    empty_conn = open_database(tmp_path / "vuoto.db")
+    try:
+        assert EditorState(empty_conn).save_now() is None
+    finally:
+        empty_conn.close()
+
+
 def test_export_brain_writes_json(env, tmp_path):
     target = tmp_path / "brain.json"
     env.state.export_brain(target)

@@ -160,6 +160,23 @@ Registro cronologico. Le voci si aggiungono **alla fine di ogni ondata**, non du
 - **Problemi/blocchi**: toolbar completa, focus mode, indice, segnalibri e `Ctrl+S` restano in M3b. La digitazione reale non è automatizzata (niente `xdotool` su Wayland): la verifica è nei test di stato e nella UI a schermo.
 - **Prossimo passo**: Onda 7 — M3b, editor UX (toolbar, focus, collassa/espandi tutto, indice, segnalibri, autosave UI).
 
+## Onda 7 — Editor UX (M3b) — 2026-11-27
+
+- **Obiettivo**: toolbar completa, modalità focus, collassa/espandi tutto, indice con segnalibri, stato di salvataggio con revisione, `Ctrl+S`.
+- **Fatto**:
+  - `editor.py`: `OutlineEntry` e indice piatto in ordine di lettura con profondità; `collapse_all`/`expand_all`; `focus_section` che espande la sezione e i suoi antenati e collassa il resto; `toggle_bookmark`/`bookmarks`; `save_now` (flush + checkpoint “Salvataggio manuale”);
+  - `repo/sections.py`: `set_collapsed_for_document`, un solo `UPDATE` in transazione per collassare o espandere l'intero documento;
+  - `ui/editor.py`: header con stato “Salvato · rev N · HH:MM” o “Modifiche in sospeso”, pulsanti salva/indice/focus; barra azioni con progetti, nuovo progetto, nuova sezione, collassa/espandi tutto; pannello indice a destra (280 px) con segnalibri in cima, albero indentato, stelle e salto alla sezione; stella e focus anche nell'intestazione di ogni sezione; focus mode con banner “Modalità focus · sezione”, uscita da pulsante o `Esc`;
+  - `ui/shell.py` + `app.py`: `page.on_keyboard_event` instradato a `Shell.on_key` → `EditorView.handle_key` (`Ctrl+S` salva, `Esc` esce dal focus).
+- **Verifica**:
+  - 7 test nuovi su `EditorState` (outline, collassa/espandi, segnalibri persistiti, focus con antenati, `save_now`) e 6 su `EditorView` (indice, segnalibri, collassa/espandi, focus, salto, `Ctrl+S`/`Esc`, stato in sospeso);
+  - `pytest` → 153 verdi; `ruff` pulito;
+  - app verificata a schermo in tre stati: toolbar normale, indice aperto con segnalibro evidenziato, modalità focus con chrome ridotto.
+- **File**: `src/book_consultant/editor.py`, `src/book_consultant/repo/sections.py`, `src/book_consultant/ui/editor.py`, `src/book_consultant/ui/shell.py`, `src/book_consultant/app.py`, `tests/test_editor_state.py`, `tests/test_editor_view.py`.
+- **Decisioni**: l'indice è derivato dallo stato (nessuna tabella `bookmarks`, come deciso); il collassa/espandi globale è una sola transazione; il focus persiste lo stato di collapse (tutto chiuso tranne sezione e antenati); lo status legge la revisione più recente dal repository invece di tenere un contatore in memoria; la toolbar è su due righe per restare leggibile con la chat aperta; scorciatoie globali delegate dalla shell alla vista attiva.
+- **Problemi/blocchi**: nessun blocco. La digitazione end-to-end resta verificata dai test di stato e dagli screenshot, non da automazione di tastiera.
+- **Prossimo passo**: Onda 8 — M3c, `EditorContext` (cursore, selezione, focus/blur, blocchi e sezioni, precondizioni, chip).
+
 ## Handoff ciclo 2 — dopo l'onda 6 — 2026-11-27
 
 **Ciclo 2 concluso: onde 4–6.** Il motore dati è completo e l'editor funziona.

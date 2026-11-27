@@ -113,6 +113,16 @@ class SectionRepository:
             )
         return self.require(section_id)
 
+    def set_collapsed_for_document(self, document_id: str, collapsed: bool) -> int:
+        """Collassa o espande tutte le sezioni del documento in una transazione."""
+        with self.conn:
+            cursor = self.conn.execute(
+                "UPDATE sections SET collapsed = ?, updated_at = ?"
+                " WHERE document_id = ? AND deleted = 0 AND collapsed != ?",
+                (int(collapsed), now_iso(), document_id, int(collapsed)),
+            )
+        return max(0, cursor.rowcount)
+
     def move(
         self, section_id: str, parent_id: str | None, position: int
     ) -> Section:

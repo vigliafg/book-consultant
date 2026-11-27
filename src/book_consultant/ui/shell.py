@@ -298,6 +298,12 @@ class Shell:
         self.view = VIEWS[index][0]
         self._render_main()
 
+    def on_key(self, event: ft.KeyboardEvent) -> bool:
+        """Scorciatoie globali dell'app, delegate alla vista attiva."""
+        if self.view == "editor":
+            return self.editor_view.handle_key(event)
+        return False
+
     def _render_main(self) -> None:
         if self.view == "editor":
             if "editor" not in self._controls:

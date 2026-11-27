@@ -138,3 +138,175 @@ def test_toggle_block_updates_selection_and_border(tmp_path):
         assert view.selection_label.value == ""
     finally:
         conn.close()
+
+
+def _texts(control: ft.Control) -> list[str]:
+    return [
+        item.value
+        for item in _walk(control)
+        if isinstance(item, ft.Text) and item.value
+    ]
+
+
+def test_index_lists_all_sections_and_opens(tmp_path):
+    conn = open_database(tmp_path / "editor.db")
+    try:
+        state = EditorState.create(conn, "Libro")
+        root = state.tree()[0].section
+        state.rename_section(root.id, "Introduzione")
+        child = state.add_section("Approfondimento", root.id)
+        state.rename_section(child.id, "Approfondimento")
+        view, _ = _view(tmp_path, state)
+        view.build()
+
+        assert view.index_panel.visible is False
+        view.toggle_index()
+
+        assert view.index_panel.visible is True
+        assert view.index_icon.icon == ft.Icons.CLOSE
+        assert view.index_panel.content is not None
+        texts = _texts(view.index_panel.content)
+        assert "Indice" in texts
+        assert "Introduzione" in texts
+        assert "Approfondimento" in texts
+
+        view.toggle_index()
+        assert view.index_panel.visible is False
+    finally:
+        conn.close()
+
+
+def test_index_shows_bookmarks_section(tmp_path):
+    conn = open_database(tmp_path / "editor.db")
+    try:
+        state = EditorState.create(conn, "Libro")
+        root = state.tree()[0].section
+        view, _ = _view(tmp_path, state)
+        view.build()
+        view.toggle_index()
+
+        assert "Nessun segnalibro: usa la stella su una sezione." in _texts(
+            view.index_panel.content
+        )
+
+        view._toggle_bookmark(root.id)
+
+        assert state.tree()[0].section.bookmarked is True
+        texts = _texts(view.index_panel.content)
+        assert "Segnalibri" in texts
+        assert texts.count(state.tree()[0].section.title) >= 2
+    finally:
+        conn.close()
+
+
+def test_collapse_and_expand_all_from_toolbar(tmp_path):
+    conn = open_database(tmp_path / "editor.db")
+    try:
+        state = EditorState.create(conn, "Libro")
+        root = state.tree()[0].section
+        state.add_section("Seconda")
+        view, _ = _view(tmp_path, state)
+        view.build()
+
+        view.collapse_all()
+        assert all(item.section.collapsed for item in state.outline())
+        assert _fields(view.body) == []
+
+        view.expand_all()
+        assert not any(item.section.collapsed for item in state.outline())
+        # Solo la sezione radice ha un blocco: l'altra è espansa ma vuota.
+        assert len(_fields(view.body)) == 1
+        assert root.collapsed is False
+    finally:
+        conn.close()
+
+
+def test_focus_mode_hides_chrome_and_labels_section(tmp_path):
+    conn = open_database(tmp_path / "editor.db")
+    try:
+        state = EditorState.create(conn, "Libro")
+        root = state.tree()[0].section
+        state.rename_section(root.id, "Capitolo unico")
+        other = state.add_section("Da nascondere")
+        view, _ = _view(tmp_path, state)
+        view.build()
+
+        view.enter_focus(root.id)
+
+        assert view.focus_mode is True
+        assert view.focus_banner.visible is True
+        assert view.actions.visible is False
+        assert view.title_block.visible is False
+        assert "Capitolo unico" in view.focus_label.value
+        by_id = {entry.section.id: entry.section for entry in state.outline()}
+        assert by_id[root.id].collapsed is False
+        assert by_id[other.id].collapsed is True
+
+        view.exit_focus()
+        assert view.focus_mode is False
+        assert view.focus_banner.visible is False
+        assert view.actions.visible is True
+        assert view.title_block.visible is True
+    finally:
+        conn.close()
+
+
+def test_jump_to_collapses_other_sections(tmp_path):
+    conn = open_database(tmp_path / "editor.db")
+    try:
+        state = EditorState.create(conn, "Libro")
+        first = state.tree()[0].section
+        second = state.add_section("Seconda")
+        view, _ = _view(tmp_path, state)
+        view.build()
+
+        view.jump_to(second.id)
+
+        assert view.focused_section_id == second.id
+        by_id = {entry.section.id: entry.section for entry in state.outline()}
+        assert by_id[second.id].collapsed is False
+        assert by_id[first.id].collapsed is True
+    finally:
+        conn.close()
+
+
+def test_ctrl_s_saves_and_escape_exits_focus(tmp_path):
+    from types import SimpleNamespace
+
+    conn = open_database(tmp_path / "editor.db")
+    try:
+        state = EditorState.create(conn, "Libro")
+        view, _ = _view(tmp_path, state)
+        view.build()
+        before = state.repos.revisions.count(state.document.id)
+        block = state.blocks(state.tree()[0].section.id)[0]
+        view._on_text(block.id, "Salvataggio da tastiera")
+
+        assert view.handle_key(SimpleNamespace(key="s", ctrl=True)) is True
+        assert state.repos.revisions.count(state.document.id) == before + 1
+        assert view.status.value.startswith("Salvato")
+
+        view.enter_focus(state.tree()[0].section.id)
+        assert view.handle_key(SimpleNamespace(key="Escape", ctrl=False)) is True
+        assert view.focus_mode is False
+        assert view.handle_key(SimpleNamespace(key="x", ctrl=False)) is False
+    finally:
+        conn.close()
+
+
+def test_pending_text_shows_unsaved_status(tmp_path):
+    conn = open_database(tmp_path / "editor.db")
+    try:
+        state = EditorState.create(conn, "Libro")
+        view, _ = _view(tmp_path, state)
+        view.build()
+        state.set_block_text(
+            state.blocks(state.tree()[0].section.id)[0].id, "in sospeso"
+        )
+
+        view._sync_status()
+
+        assert view.status.value == "Modifiche in sospeso"
+        assert view.status.color == theme.YELLOW
+    finally:
+        conn.close()
