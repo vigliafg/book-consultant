@@ -7,6 +7,7 @@ Assistente desktop alla costruzione di documenti e libri: editor a sezioni colla
 ## Documenti
 
 - [Piano di implementazione](docs/plans/2026-11-27-book-consultant.md)
+- [Report spike M0](docs/plans/spike-report.md)
 - [Ondate di implementazione](docs/implementation/ONDATE.md)
 - [Stato corrente](docs/implementation/STATO.md)
 - [Diario](docs/implementation/DIARIO.md)
@@ -26,7 +27,7 @@ Apri `docs/mockups/ui-mockup.html` nel browser. È un file unico, senza dipenden
 
 ## Prossimi passi
 
-1. Spike tecnico M0 (performance editor, asset Markdown, snapshot, import, protocollo JSON, rendering diagrammi).
+1. ~~Spike tecnico M0~~ (fatto: [report](docs/plans/spike-report.md)).
 2. Fondamenta M1 (scaffolding Flet, SQLite, tema, shell).
 3. Modello, versioning e Second Brain (M2), poi l'editor (M3).
 

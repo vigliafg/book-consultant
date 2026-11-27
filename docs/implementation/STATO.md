@@ -4,11 +4,12 @@
 
 ## Ora
 
-- **Fase**: pre-implementazione conclusa.
-- **Ultima ondata completata**: 0 (setup).
-- **Prossima ondata**: **1 — Spike tecnico M0** (nessuna feature).
+- **Fase**: implementazione, ciclo 1.
+- **Ultima ondata completata**: 1 (spike tecnico M0).
+- **Prossima ondata**: **2 — Scaffolding M1**.
 - **Repository**: `https://github.com/vigliafg/book-consultant`, branch `main`.
-- **Codice applicativo**: assente. Solo piano, mockup, diario e stato.
+- **Codice applicativo**: assente; esistono solo le sonde `spikes/` e il report M0.
+- **Report**: [`docs/plans/spike-report.md`](../plans/spike-report.md) — esito GO con sei vincoli.
 
 ## Ambiente
 
@@ -38,16 +39,28 @@
 - Web ricerca: DuckDuckGo default, provider a chiave opzionali, attiva da M9.
 - PDF: testo paginato con `pypdf`; niente OCR in v1; PDF scansionati marcati `needs_ocr`.
 
+### Da M0 (vincolanti)
+
+- Solo sezioni espanse renderizzate; al massimo ~100 blocchi vivi per sezione.
+- Patch del solo blocco attivo, mai rebuild della sezione a ogni tasto.
+- Snapshot JSON+zlib in BLOB SQLite; retention ampia (40 KB per 300 pagine).
+- Import PDF: heading da font/coordinate (`pdfplumber`/`pdfminer.six`); altrimenti testo piatto + struttura proposta dall'Integratore. DOCX via mammoth.
+- Protocollo LLM: `actions[].args_json` è una stringa JSON; schema strict con `additionalProperties: false` ovunque; `max_tokens` 3000; `reasoning.effort=low` di default; streaming obbligatorio.
+- Misure M0: primo update 83–92 ms con 51 campi, round-trip 2 ms, 121–246 ms con 1001 campi; snapshot 40 KB; 20/20 JSON validi, mediana 7,8 s, $0,0043 per 20 chiamate.
+
 ## Rischi aperti
 
 | Rischio | Stato | Azione |
 |---|---|---|
 | `~/openr.txt` è `644 root:root` | aperto | `sudo chown $USER:$USER ~/openr.txt && chmod 600 ~/openr.txt` |
 | `flet mcp` assente nella CLI 1.1.4 | noto | Non blocca; valutare un server MCP separato solo se serve |
-| `mmdc` non installato | noto | Installare in M9 |
+| `mmdc` non installato | noto | Installare in M9; `dot` già disponibile |
 | `flet test`/`flet build` non provati | noto | Provare in M10, o prima se serve |
 | Contributor: prompt/output usati da Meta | accettato | Avviso UI + switch al modello standard |
 | Immagini 1K per la stampa | noto | Modello superiore per singola figura in M9 |
+| Latenza LLM 8–13 s | noto | Streaming, indicatore attività, contesto mirato; verificare in M5 |
+| Heading PDF inaffidabili | noto | `pdfplumber` in M4; fallback testo piatto + Integratore |
+| Digitazione end-to-end non misurata | noto | Misura manuale in M3 sull'editor reale |
 
 ## Comandi
 
@@ -59,6 +72,11 @@ pytest -q
 
 # smoke app (quando esisterà src/main.py)
 flet run src/main.py
+
+# spike M0 (riproducibili)
+./spikes/run_editor_probe.sh realistic
+python -m spikes.snapshot_bench
+python -m spikes.diagram_probe
 
 # ambiente
 python tools/check_env.py

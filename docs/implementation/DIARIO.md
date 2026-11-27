@@ -36,6 +36,28 @@ Registro cronologico. Le voci si aggiungono **alla fine di ogni ondata**, non du
   - Flutter è riportato da Flet (3.47.9) ma `flet test`/`flet build` non sono stati provati.
 - **Prossimo passo**: Onda 1 — spike tecnico M0, nessuna feature.
 
+## Onda 1 — Spike tecnico M0 — 2026-11-27
+
+- **Obiettivo**: misurare editor, asset Markdown, snapshot, import, protocollo JSON e diagrammi prima di scrivere l'app.
+- **Fatto**:
+  - `spikes/` con sei sonde riproducibili e un runner; risultati sintetizzati in `docs/plans/spike-report.md`;
+  - editor: 51 campi → primo update 83–92 ms, patch 0,18 ms, round-trip 2 ms, espansione sezione 16–29 ms; 1001 campi → round-trip 121–246 ms (soglia superata);
+  - Markdown con immagine da `assets_dir`, tabelle, dialog scrollabile e `on_selection_change` verificati a schermo;
+  - snapshot 300 pagine: 296 KB raw → 40 KB zlib, encode 15 ms, restore 2 ms, BLOB SQLite 40 KB;
+  - import: 2 PDF (31k e 66k caratteri, zero pagine vuote) e 1 DOCX (33k caratteri, 16 heading, 6 tabelle); i PDF non producono heading strutturati;
+  - OpenRouter: 20/20 JSON validi al primo colpo, mediana 7,8 s, p95 13,3 s, $0,0043 totali, 553 token di reasoning per risposta;
+  - diagrammi: `dot` 14.1.2 rende SVG in 34 ms; `mmdc` assente, Node 24 e Chrome presenti.
+- **File**: `spikes/*`, `tests/test_snapshot_bench.py`, `conftest.py`, `docs/plans/spike-report.md`, `.gitignore`, `README.md`.
+- **Test**: `pytest -q` → 5 verdi. Sonde eseguite su documenti reali; screenshot in `/tmp/opencode/assets_probe*.png`.
+- **Decisioni**: lazy rendering obbligatorio e tetto ~100 blocchi per sezione; patch del solo blocco attivo; snapshot JSON+zlib; PDF come testo paginato con heading da font/coordinate (M4); protocollo con `args_json` stringa, schema strict, `max_tokens` 3000, streaming; `mmdc` in M9.
+- **Problemi/blocchi**:
+  - schema strict di Meta rifiuta oggetti liberi: `args` è diventato `args_json` (stringa);
+  - il modello è di reasoning: con `max_tokens` 700 il content è `null`; servono ≥3000 token e `reasoning.effort=low`;
+  - latenza di digitazione end-to-end non misurata: `xdotool` inaffidabile su Wayland, automazione rimossa (rischio di scrivere in altre finestre);
+  - l'euristica heading sui PDF sovra-rileva (125 candidati su 11 pagine): serve analisi font/coordinate;
+  - `openr.txt` resta `644 root:root`.
+- **Prossimo passo**: Onda 2 — scaffolding M1 (`pyproject.toml`, shell Flet, tema, SQLite, `check_env`, `AGENTS.md`).
+
 ## Handoff ciclo 1 — dopo l'onda 3 — _vuoto_
 
 ## Handoff ciclo 2 — dopo l'onda 6 — _vuoto_

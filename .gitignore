@@ -30,6 +30,10 @@ projects/
 exports/
 assets/projects/
 
+# Spike artifacts
+spikes/.flet/
+spikes/results/
+
 # Secrets
 .env
 .env.*
