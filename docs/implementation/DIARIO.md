@@ -177,6 +177,23 @@ Registro cronologico. Le voci si aggiungono **alla fine di ogni ondata**, non du
 - **Problemi/blocchi**: nessun blocco. La digitazione end-to-end resta verificata dai test di stato e dagli screenshot, non da automazione di tastiera.
 - **Prossimo passo**: Onda 8 — M3c, `EditorContext` (cursore, selezione, focus/blur, blocchi e sezioni, precondizioni, chip).
 
+## Onda 8 — EditorContext (M3c) — 2026-11-27
+
+- **Obiettivo**: contesto dell'editor — blocco attivo, cursore, selezione di testo, blocchi interi, sezioni, chip e precondizioni.
+- **Fatto**:
+  - `context.py`: `TextRange` (offset normalizzati, `is_collapsed`, `length`) ed `EditorContext` con blocco attivo, cursore, ultima selezione, blocchi e sezioni selezionati, ancora per l'intervallo, `blur` che conserva il contesto, `describe` per il chip e `to_payload`;
+  - `editor.py`: contesto integrato in `EditorState` (`selection` ora è derivata dal contesto), `select_section` con toggle e intervallo, `focus_block`/`update_caret`/`blur_block`, `context_chip` con numeri 1-based in ordine di lettura, `context_payload` (blocco attivo, blocchi, sezioni, outline, revisione, hash, testo selezionato), `check_target` con hash e revisione;
+  - `repo`: nuovo errore `Conflict` per proposte obsolete;
+  - `ui/editor.py`: barra del chip (pill compatta con ×), eventi `on_focus`/`on_blur`/`on_selection_change` sui blocchi, caret aggiornato anche dalla digitazione, click sul titolo seleziona la sezione mentre il chevron collassa, evidenza della sezione selezionata nell'editor e nell'indice, click sull'indice seleziona e salta, `Ctrl`/`Shift`-click tracciati dagli eventi di tastiera e consumati al click successivo.
+- **Verifica**:
+  - 11 test su `context.py` (intervalli, focus/blur, priorità del chip, sezioni, reset, payload, hash e revisione, documento sbagliato) e 6 nuovi test UI (chip, selezione testo, caret, ctrl/shift, titolo che non collassa, click indice);
+  - `pytest` → 175 verdi; `ruff` pulito;
+  - app verificata a schermo: chip “blocco 1 · cursore 149”, sezione selezionata evidenziata.
+- **File**: `src/book_consultant/context.py`, `src/book_consultant/editor.py`, `src/book_consultant/repo/errors.py`, `src/book_consultant/repo/__init__.py`, `src/book_consultant/ui/editor.py`, `tests/test_context.py`, `tests/test_editor_view.py`.
+- **Decisioni**: il contesto è l'unica fonte di verità per la selezione dei blocchi; le sezioni si selezionano dal titolo (il chevron resta il controllo di collapse); il chip mostra i blocchi prima delle sezioni e il blocco attivo solo se non c'è altro; il payload include hash e revisione per il controllo di obsolescenza; `TextRange` normalizza e rifiuta offset negativi.
+- **Limite noto**: `TapEvent` di Flet non espone i modificatori. `Ctrl`/`Shift` vengono letti dagli eventi globali di tastiera e consumati al click; se il tasto viene rilasciato senza altri eventi, il modificatore può restare attivo per un solo click. Verificato nei test chiamando i gestori con i flag impostati.
+- **Prossimo passo**: Onda 9 — M4, import (markitdown, PDF paginato, sorgenti, dialogo, fixture).
+
 ## Handoff ciclo 2 — dopo l'onda 6 — 2026-11-27
 
 **Ciclo 2 concluso: onde 4–6.** Il motore dati è completo e l'editor funziona.

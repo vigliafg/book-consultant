@@ -9,10 +9,12 @@ from __future__ import annotations
 
 import sqlite3
 from dataclasses import dataclass
+from typing import Any
 
-from .brain import Brain
+from .brain import Brain, block_hash
+from .context import EditorContext, TextRange
 from .models import Block, Document, Project, Revision, Section
-from .repo import Repositories, ValidationError
+from .repo import Conflict, Repositories, ValidationError
 from .versioning import VersioningService
 
 
@@ -46,7 +48,7 @@ class EditorState:
         self.brain = Brain(conn)
         self.project: Project | None = None
         self.document: Document | None = None
-        self.selection: set[str] = set()
+        self.context = EditorContext()
         if project_id is not None:
             self.open(project_id)
         else:
@@ -74,7 +76,7 @@ class EditorState:
             document = self.repos.documents.create(project_id, "Manoscritto")
         self.project = project
         self.document = document
-        self.selection.clear()
+        self.context.open_document(document.id)
         return True
 
     def open_latest(self) -> bool:
@@ -209,24 +211,196 @@ class EditorState:
     def toggle_block(self, block_id: str) -> bool:
         if self.repos.blocks.get(block_id) is None:
             return False
-        if block_id in self.selection:
-            self.selection.discard(block_id)
-            return False
-        self.selection.add(block_id)
-        return True
+        return self.context.toggle_block(block_id)
 
     def select_only(self, block_id: str) -> None:
-        self.selection = {block_id}
+        self.context.replace_blocks([block_id])
 
     def clear_selection(self) -> None:
-        self.selection.clear()
+        self.context.clear()
+
+    @property
+    def selection(self) -> set[str]:
+        return set(self.context.blocks)
 
     def selected_blocks(self) -> list[Block]:
-        if not self.selection:
+        if not self.context.blocks:
             return []
+        ordered = self._reading_blocks()
+        return [block for block in ordered if block.id in self.context.blocks]
+
+    # --- contesto -------------------------------------------------------
+
+    def select_section(
+        self, section_id: str, *, toggle: bool = False, extend: bool = False
+    ) -> tuple[str, ...]:
+        section = self.repos.sections.require(section_id)
+        if section.document_id != self._require_document().id:
+            raise ValidationError("La sezione appartiene a un altro documento")
+        if extend:
+            ordered = [entry.section.id for entry in self.outline()]
+            self.context.extend_sections(ordered, section_id)
+        elif toggle:
+            self.context.toggle_section(section_id)
+        else:
+            self.context.select_section(section_id)
+        return self.context.sections
+
+    def selected_sections(self) -> list[Section]:
+        if not self.context.sections:
+            return []
+        ordered = [entry.section for entry in self.outline()]
+        return [section for section in ordered if section.id in self.context.sections]
+
+    def focus_block(
+        self,
+        block_id: str,
+        *,
+        caret: int = 0,
+        selection: TextRange | None = None,
+    ) -> None:
+        block = self.repos.blocks.get(block_id)
+        if block is None or block.document_id != self._require_document().id:
+            raise ValidationError("Il blocco appartiene a un altro documento")
+        self.context.focus_block(block_id, caret=caret, selection=selection)
+
+    def update_caret(
+        self,
+        block_id: str,
+        *,
+        caret: int = 0,
+        selection: TextRange | None = None,
+    ) -> None:
+        """Aggiornamento leggero durante la digitazione o il trascinamento."""
+        self.context.update_caret(block_id, caret=caret, selection=selection)
+
+    def blur_block(self) -> None:
+        self.context.blur()
+
+    def context_chip(self) -> str:
+        if not self.is_open:
+            return ""
+        blocks = self._reading_blocks()
+        positions = {block.id: index for index, block in enumerate(blocks, 1)}
+        outline = self.outline()
+        section_positions = {
+            entry.section.id: index
+            for index, entry in enumerate(outline, 1)
+        }
+        titles = {entry.section.id: entry.section.title for entry in outline}
+        return self.context.describe(
+            block_positions=positions,
+            section_positions=section_positions,
+            section_titles=titles,
+        )
+
+    def context_payload(self) -> dict[str, Any]:
+        """Contesto pronto per l'agente: target, testo, revisione e hash."""
+        if not self.is_open:
+            return {}
+        assert self.document is not None
+        blocks = self._reading_blocks()
+        indexed = {
+            block.id: (index, block)
+            for index, block in enumerate(blocks, 1)
+        }
+        outline = self.outline()
+        latest = self.repos.revisions.latest(self.document.id)
+        payload: dict[str, Any] = self.context.to_payload()
+        payload["revision_id"] = latest.id if latest is not None else None
+        payload["chip"] = self.context_chip()
+        active = indexed.get(self.context.active_block_id or "")
+        payload["active_block"] = (
+            self._block_payload(*active) if active is not None else None
+        )
+        payload["blocks"] = [
+            self._block_payload(*indexed[block_id])
+            for block_id in self.context.blocks
+            if block_id in indexed
+        ]
+        payload["sections"] = [
+            self._section_payload(entry, blocks, index)
+            for index, entry in enumerate(outline, 1)
+            if entry.section.id in self.context.sections
+        ]
+        payload["outline"] = [
+            {
+                "id": entry.section.id,
+                "title": entry.section.title,
+                "depth": entry.depth,
+            }
+            for entry in outline
+        ]
+        selection = self.context.text_selection
+        if (
+            active is not None
+            and selection is not None
+            and not selection.is_collapsed
+        ):
+            payload["text_selection"] = {
+                "block_id": active[1].id,
+                "start": selection.start,
+                "end": selection.end,
+                "text": active[1].text[selection.start : selection.end],
+            }
+        return payload
+
+    def check_target(
+        self,
+        block_id: str,
+        *,
+        expected_hash: str | None = None,
+        base_revision_id: str | None = None,
+    ) -> Block:
+        """Precondizioni di una proposta: blocco del documento, hash e revisione."""
         document = self._require_document()
-        ordered = self.repos.blocks.list_for_document(document.id)
-        return [block for block in ordered if block.id in self.selection]
+        block = self.repos.blocks.require(block_id)
+        if block.document_id != document.id:
+            raise ValidationError("Il blocco appartiene a un altro documento")
+        if expected_hash is not None and block_hash(block) != expected_hash:
+            raise Conflict("Il blocco è cambiato dopo la proposta")
+        if base_revision_id is not None:
+            latest = self.repos.revisions.latest(document.id)
+            if latest is None or latest.id != base_revision_id:
+                raise Conflict("Il documento è cambiato dopo la proposta")
+        return block
+
+    def _reading_blocks(self) -> list[Block]:
+        if self.document is None:
+            return []
+        grouped: dict[str, list[Block]] = {}
+        for block in self.repos.blocks.list_for_document(self.document.id):
+            grouped.setdefault(block.section_id, []).append(block)
+        ordered: list[Block] = []
+        for entry in self.outline():
+            ordered.extend(grouped.get(entry.section.id, []))
+        return ordered
+
+    @staticmethod
+    def _block_payload(index: int, block: Block) -> dict[str, Any]:
+        return {
+            "id": block.id,
+            "index": index,
+            "section_id": block.section_id,
+            "type": block.type,
+            "text": block.text,
+            "hash": block_hash(block),
+        }
+
+    def _section_payload(
+        self, entry: OutlineEntry, blocks: list[Block], position: int
+    ) -> dict[str, Any]:
+        section_blocks = [
+            block for block in blocks if block.section_id == entry.section.id
+        ]
+        return {
+            "id": entry.section.id,
+            "index": position,
+            "title": entry.section.title,
+            "depth": entry.depth,
+            "word_count": sum(len(block.text.split()) for block in section_blocks),
+            "block_ids": [block.id for block in section_blocks],
+        }
 
     # --- salvataggio ----------------------------------------------------
 

@@ -5,10 +5,10 @@
 ## Ora
 
 - **Fase**: implementazione, ciclo 3.
-- **Ultima ondata completata**: 7 (M3b, editor UX).
-- **Prossima ondata**: **8 — M3c, `EditorContext` (cursore, selezione, focus/blur, chip)**.
+- **Ultima ondata completata**: 8 (M3c, `EditorContext`).
+- **Prossima ondata**: **9 — M4, import (markitdown, PDF paginato, sorgenti, dialogo, fixture)**.
 - **Repository**: `https://github.com/vigliafg/book-consultant`, branch `main`.
-- **Codice applicativo**: shell Flet, database SQLite, repository tipizzati, versioning live, Second Brain, editor con sezioni collassabili, indice, segnalibri, focus e salvataggio esplicito.
+- **Codice applicativo**: shell Flet, database SQLite, repository tipizzati, versioning live, Second Brain, editor con indice, segnalibri, focus e contesto (cursore, selezione, chip).
 - **Report**: [`docs/plans/spike-report.md`](../plans/spike-report.md) — esito GO con sei vincoli.
 - **Ciclo 2**: chiuso, handoff in [`DIARIO.md`](DIARIO.md).
 
@@ -46,6 +46,7 @@
 - Second Brain come facade unica (`brain.py`): l'indice FTS5 è derivato e si ricostruisce ai checkpoint; il contesto è sempre composto da outline, selezione, fonti e riassunti, con budget di token.
 - Editor separato in `EditorState` (testabile, senza Flet) e `EditorView` (sottile): rendering lazy, patch del singolo controllo, autosave asincrono che chiama `flush_due()`.
 - Indice, segnalibri e focus sono derivati dallo stato dell'editor: `sections.collapsed` e `sections.bookmarked` persistono, nessuna tabella separata; collassa/espandi tutto è una sola transazione; `Ctrl+S` fa flush + checkpoint.
+- `EditorContext` è la fonte unica della selezione: blocco attivo, cursore, `TextRange`, blocchi e sezioni; il chip deriva dal contesto, il payload per gli agenti include revisione e hash e `check_target` rifiuta proposte obsolete (`Conflict`).
 
 ### Risultati del ciclo 1
 
@@ -82,6 +83,13 @@
 - `save_now` (Ctrl+S) fa flush e checkpoint; lo stato mostra “Salvato · rev N · HH:MM” oppure “Modifiche in sospeso”.
 - 7 test nuovi su `EditorState` e 6 su `EditorView`; 153 test verdi; `ruff` pulito.
 - Verifica a schermo di toolbar, indice con segnalibri e modalità focus.
+
+### Risultati dell'onda 8 (contesto editor)
+
+- `EditorContext` testabile senza Flet: focus/blur conserva blocco e selezione, priorità del chip blocchi → sezioni → blocco attivo, sezioni con toggle e intervallo.
+- `context_payload` include blocco attivo, blocchi e sezioni selezionati, outline, revisione, hash e testo selezionato; `check_target` solleva `Conflict` su hash o revisione diversi.
+- 11 test sul contesto e 6 test UI nuovi; 175 test verdi; `ruff` pulito.
+- Limite noto: Flet non espone i modificatori nei click; `Ctrl`/`Shift` sono tracciati dagli eventi di tastiera e consumati al click.
 
 ### Da M0 (vincolanti)
 

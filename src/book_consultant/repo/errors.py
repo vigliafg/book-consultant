@@ -13,3 +13,7 @@ class NotFound(RepositoryError):
 
 class ValidationError(RepositoryError, ValueError):
     """Dati non validi per l'operazione."""
+
+
+class Conflict(RepositoryError):
+    """Il target è cambiato rispetto alla proposta o alla revisione attesa."""

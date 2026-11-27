@@ -7,6 +7,7 @@ import asyncio
 import flet as ft
 
 from ..config import AppPaths
+from ..context import TextRange
 from ..editor import EditorState, OutlineEntry, SectionNode
 from ..repo import ValidationError
 from . import theme
@@ -93,12 +94,46 @@ class EditorView:
         )
         self.block_rows: dict[str, ft.Container] = {}
         self.block_icons: dict[str, ft.IconButton] = {}
+        self.block_fields: dict[str, ft.TextField] = {}
+        self.chip_bar = ft.Row(
+            visible=False,
+            spacing=0,
+            controls=[
+                ft.Container(
+                    padding=ft.Padding.only(left=10, right=2, top=2, bottom=2),
+                    border_radius=16,
+                    bgcolor=theme.PANEL_ALT,
+                    content=ft.Row(
+                        spacing=6,
+                        tight=True,
+                        vertical_alignment=ft.CrossAxisAlignment.CENTER,
+                        controls=[
+                            ft.Icon(
+                                ft.Icons.LABEL_OUTLINE,
+                                size=14,
+                                color=theme.ACCENT,
+                            ),
+                            self.selection_label,
+                            ft.IconButton(
+                                icon=ft.Icons.CLOSE,
+                                icon_size=13,
+                                tooltip="Rimuovi selezione",
+                                icon_color=theme.MUTED,
+                                on_click=lambda _: self.clear_context(),
+                            ),
+                        ],
+                    ),
+                )
+            ],
+        )
         self.index_open = False
         self.focus_mode = False
         self.focused_section_id: str | None = None
         self._dirty = False
         self._closed = False
         self._started = False
+        self._ctrl_down = False
+        self._shift_down = False
 
     # --- composizione ---------------------------------------------------
 
@@ -110,6 +145,7 @@ class EditorView:
             self.jump_to(self.focused_section_id)
         self._sync_header()
         self._sync_chrome()
+        self._sync_context()
         self._refresh_body()
         return ft.Container(
             expand=True,
@@ -122,6 +158,7 @@ class EditorView:
                     ft.Container(height=1, bgcolor=theme.BORDER),
                     self.actions,
                     self.focus_banner,
+                    self.chip_bar,
                     self.work_area,
                 ],
             ),
@@ -135,7 +172,6 @@ class EditorView:
                 ft.Icon(ft.Icons.EDIT_NOTE, size=20, color=theme.ACCENT),
                 self.title_block,
                 ft.Container(expand=True),
-                self.selection_label,
                 self.status,
                 ft.IconButton(
                     icon=ft.Icons.SAVE,
@@ -250,6 +286,7 @@ class EditorView:
 
     def _refresh_body(self) -> None:
         self.body.controls = self._body_controls()
+        self._sync_context()
         self._sync_index()
         if self._started:
             self.page.update()
@@ -307,31 +344,45 @@ class EditorView:
     def _section_control(self, node: SectionNode, depth: int) -> ft.Control:
         section = node.section
         expanded = not section.collapsed
+        selected = bool(
+            self.state is not None and section.id in self.state.context.sections
+        )
         header = ft.Container(
-            padding=ft.Padding.symmetric(horizontal=8, vertical=6),
+            padding=ft.Padding.symmetric(horizontal=4, vertical=4),
             border_radius=8,
-            bgcolor=theme.PANEL_ALT,
-            on_click=lambda _, sid=section.id: self._toggle_section(sid),
+            bgcolor=(
+                ft.Colors.with_opacity(0.16, theme.ACCENT)
+                if selected
+                else theme.PANEL_ALT
+            ),
             content=ft.Row(
                 spacing=6,
                 vertical_alignment=ft.CrossAxisAlignment.CENTER,
                 controls=[
-                    ft.Icon(
-                        (
+                    ft.IconButton(
+                        icon=(
                             ft.Icons.EXPAND_MORE
                             if expanded
                             else ft.Icons.CHEVRON_RIGHT
                         ),
-                        size=18,
-                        color=theme.MUTED,
+                        icon_size=18,
+                        tooltip="Collassa" if expanded else "Espandi",
+                        icon_color=theme.MUTED,
+                        on_click=lambda _, sid=section.id: (
+                            self._toggle_section(sid)
+                        ),
                     ),
                     ft.Container(
                         expand=True,
+                        on_click=lambda _, sid=section.id: (
+                            self._section_click(sid)
+                        ),
                         content=ft.Text(
                             section.title or "Senza titolo",
                             size=13,
                             weight=ft.FontWeight.W_600,
                         ),
+                        tooltip="Clic per selezionare la sezione",
                     ),
                     ft.Text(
                         (
@@ -424,7 +475,14 @@ class EditorView:
             text_size=13,
             content_padding=ft.Padding.symmetric(horizontal=4, vertical=6),
             hint_text="Scrivi…",
-            on_change=lambda e, bid=block.id: self._on_text(bid, e.control.value),
+            on_focus=lambda _, bid=block.id: self._focus_block(bid),
+            on_blur=lambda _: self._blur_block(),
+            on_selection_change=lambda e, bid=block.id: (
+                self._on_selection_change(bid, e)
+            ),
+            on_change=lambda e, bid=block.id: self._on_text(
+                bid, e.control.value, e.control.selection
+            ),
         )
         icon = ft.IconButton(
             icon=(
@@ -454,6 +512,7 @@ class EditorView:
         )
         self.block_rows[block.id] = row
         self.block_icons[block.id] = icon
+        self.block_fields[block.id] = field
         return row
 
     # --- indice ---------------------------------------------------------
@@ -539,6 +598,15 @@ class EditorView:
     ) -> ft.Control:
         section = entry.section
         focused = section.id == self.focused_section_id
+        selected = bool(
+            self.state is not None and section.id in self.state.context.sections
+        )
+        if selected:
+            background = ft.Colors.with_opacity(0.16, theme.ACCENT)
+        elif focused:
+            background = theme.PANEL
+        else:
+            background = ft.Colors.TRANSPARENT
         return ft.Container(
             padding=ft.Padding.only(
                 left=4 + (0 if bookmark_group else entry.depth * 14),
@@ -547,8 +615,8 @@ class EditorView:
                 bottom=2,
             ),
             border_radius=6,
-            bgcolor=theme.PANEL if focused else ft.Colors.TRANSPARENT,
-            on_click=lambda _, sid=section.id: self.jump_to(sid),
+            bgcolor=background,
+            on_click=lambda _, sid=section.id: self._index_click(sid),
             content=ft.Row(
                 spacing=4,
                 vertical_alignment=ft.CrossAxisAlignment.CENTER,
@@ -599,18 +667,66 @@ class EditorView:
 
     # --- azioni ---------------------------------------------------------
 
-    def _on_text(self, block_id: str, text: str) -> None:
+    def _on_text(self, block_id: str, text: str, selection=None) -> None:
         if self.state is None:
             return
         try:
             self.state.set_block_text(block_id, text)
         except ValidationError:
             return
+        if selection is not None and getattr(selection, "is_valid", True):
+            self.state.update_caret(
+                block_id,
+                caret=selection.end,
+                selection=TextRange.from_offsets(
+                    selection.start, selection.end
+                ),
+            )
         if not self._dirty:
             self._dirty = True
             self.status.value = "Modifiche in sospeso"
             self.status.color = theme.YELLOW
             self.page.update(self.status)
+
+    def _focus_block(self, block_id: str) -> None:
+        if self.state is None:
+            return
+        caret, selection = self._field_selection(self.block_fields.get(block_id))
+        try:
+            self.state.focus_block(block_id, caret=caret, selection=selection)
+        except ValidationError:
+            return
+        self._sync_context()
+
+    def _blur_block(self) -> None:
+        if self.state is None:
+            return
+        self.state.blur_block()
+        self._sync_context()
+
+    def _on_selection_change(self, block_id: str, event) -> None:
+        if self.state is None:
+            return
+        selection = getattr(event, "selection", None)
+        if selection is None or not getattr(selection, "is_valid", True):
+            return
+        self.state.update_caret(
+            block_id,
+            caret=selection.end,
+            selection=TextRange.from_offsets(selection.start, selection.end),
+        )
+        self._sync_context()
+
+    @staticmethod
+    def _field_selection(field: ft.TextField | None) -> tuple[int, TextRange | None]:
+        if field is None:
+            return 0, None
+        selection = field.selection
+        if selection is None or not getattr(selection, "is_valid", True):
+            return 0, None
+        return selection.end, TextRange.from_offsets(
+            selection.start, selection.end
+        )
 
     def _toggle_block(self, block_id: str) -> None:
         if self.state is None:
@@ -629,25 +745,69 @@ class EditorView:
                 else ft.Icons.RADIO_BUTTON_UNCHECKED
             )
             icon.icon_color = theme.ACCENT if selected else theme.BORDER
-        self._sync_selection()
+        self._sync_context()
+        self.page.update(self.chip_bar)
         if row is not None:
             self.page.update(row)
 
-    def _sync_selection(self) -> None:
-        count = len(self.state.selection) if self.state else 0
-        if count == 1:
-            self.selection_label.value = "1 blocco selezionato"
-        elif count > 1:
-            self.selection_label.value = f"{count} blocchi selezionati"
-        else:
-            self.selection_label.value = ""
-        self.page.update(self.selection_label)
+    def _sync_context(self) -> None:
+        chip = ""
+        if self.state is not None and self.state.is_open:
+            chip = self.state.context_chip()
+        self.selection_label.value = chip
+        self.chip_bar.visible = bool(chip)
+
+    def clear_context(self) -> None:
+        if self.state is None or not self.state.is_open:
+            return
+        self.state.clear_selection()
+        self._sync_context()
+        self._refresh_body()
 
     def _toggle_section(self, section_id: str) -> None:
         if self.state is None:
             return
         self.state.toggle_section(section_id)
         self._refresh_body()
+
+    def _take_modifiers(self) -> tuple[bool, bool]:
+        ctrl, shift = self._ctrl_down, self._shift_down
+        self._ctrl_down = False
+        self._shift_down = False
+        return ctrl, shift
+
+    def _section_click(self, section_id: str) -> None:
+        ctrl, shift = self._take_modifiers()
+        self._select_section(section_id, toggle=ctrl, extend=shift)
+
+    def _index_click(self, section_id: str) -> None:
+        ctrl, shift = self._take_modifiers()
+        self._select_section(
+            section_id, toggle=ctrl, extend=shift, refresh=False
+        )
+        if not ctrl and not shift:
+            self.jump_to(section_id)
+
+    def _select_section(
+        self,
+        section_id: str,
+        *,
+        toggle: bool = False,
+        extend: bool = False,
+        refresh: bool = True,
+    ) -> None:
+        if self.state is None or not self.state.is_open:
+            return
+        try:
+            self.state.select_section(
+                section_id, toggle=toggle, extend=extend
+            )
+        except ValidationError:
+            return
+        self.focused_section_id = section_id
+        if refresh:
+            self._sync_context()
+            self._refresh_body()
 
     def _add_block(self, section_id: str) -> None:
         if self.state is None:
@@ -746,7 +906,9 @@ class EditorView:
     def handle_key(self, event) -> bool:
         """Scorciatoie globali: Ctrl+S salva, Esc esce dal focus."""
         key = str(getattr(event, "key", "") or "").lower()
-        if key == "s" and bool(getattr(event, "ctrl", False)):
+        self._ctrl_down = bool(getattr(event, "ctrl", False))
+        self._shift_down = bool(getattr(event, "shift", False))
+        if key == "s" and self._ctrl_down:
             self.save_now()
             return True
         if key == "escape" and self.focus_mode:

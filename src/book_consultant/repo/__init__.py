@@ -9,7 +9,7 @@ from .assets import AssetRepository
 from .blocks import BlockRepository
 from .content import DocumentContentRepository
 from .documents import DocumentRepository
-from .errors import NotFound, RepositoryError, ValidationError
+from .errors import Conflict, NotFound, RepositoryError, ValidationError
 from .index import SearchIndexRepository
 from .projects import ProjectRepository
 from .revisions import RevisionRepository
@@ -20,6 +20,7 @@ from .sources import SourceRepository
 __all__ = [
     "AssetRepository",
     "BlockRepository",
+    "Conflict",
     "DocumentContentRepository",
     "DocumentRepository",
     "NotFound",

@@ -131,7 +131,7 @@ def test_toggle_block_updates_selection_and_border(tmp_path):
 
         assert state.selection == {block.id}
         assert view.block_rows[block.id].border.top.color == theme.ACCENT
-        assert view.selection_label.value == "1 blocco selezionato"
+        assert view.selection_label.value == "blocco 1"
 
         view._toggle_block(block.id)
         assert state.selection == set()
@@ -308,5 +308,139 @@ def test_pending_text_shows_unsaved_status(tmp_path):
 
         assert view.status.value == "Modifiche in sospeso"
         assert view.status.color == theme.YELLOW
+    finally:
+        conn.close()
+
+
+def test_chip_shows_block_caret_and_hides_on_clear(tmp_path):
+    conn = open_database(tmp_path / "editor.db")
+    try:
+        state = EditorState.create(conn, "Libro")
+        block = state.blocks(state.tree()[0].section.id)[0]
+        view, _ = _view(tmp_path, state)
+        view.build()
+
+        assert view.chip_bar.visible is False
+
+        view._focus_block(block.id)
+
+        assert view.chip_bar.visible is True
+        assert view.selection_label.value == "blocco 1 · cursore 0"
+
+        view.clear_context()
+
+        assert view.chip_bar.visible is False
+        assert view.selection_label.value == ""
+        assert state.selection == set()
+    finally:
+        conn.close()
+
+
+def test_chip_reports_text_selection(tmp_path):
+    import flet as ft
+
+    conn = open_database(tmp_path / "editor.db")
+    try:
+        state = EditorState.create(conn, "Libro")
+        block = state.blocks(state.tree()[0].section.id)[0]
+        state.set_block_text(block.id, "Testo da selezionare")
+        state.flush()
+        view, _ = _view(tmp_path, state)
+        view.build()
+
+        view._on_selection_change(
+            block.id,
+            type("Evento", (), {"selection": ft.TextSelection(2, 7)})(),
+        )
+
+        assert view.selection_label.value == "blocco 1 · selezione 2–7"
+        assert view.chip_bar.visible is True
+    finally:
+        conn.close()
+
+
+def test_typing_updates_caret_without_rebuilding_chip(tmp_path):
+    import flet as ft
+
+    conn = open_database(tmp_path / "editor.db")
+    try:
+        state = EditorState.create(conn, "Libro")
+        block = state.blocks(state.tree()[0].section.id)[0]
+        view, _ = _view(tmp_path, state)
+        view.build()
+
+        view._on_text(block.id, "ciao", ft.TextSelection(4, 4))
+
+        assert state.context.active_block_id == block.id
+        assert state.context.caret == 4
+    finally:
+        conn.close()
+
+
+def test_section_click_selects_with_ctrl_and_shift(tmp_path):
+    conn = open_database(tmp_path / "editor.db")
+    try:
+        state = EditorState.create(conn, "Libro")
+        root = state.tree()[0].section
+        state.rename_section(root.id, "Prima")
+        second = state.add_section("Seconda")
+        third = state.add_section("Terza")
+        view, _ = _view(tmp_path, state)
+        view.build()
+
+        view._section_click(root.id)
+        assert state.context.sections == (root.id,)
+        assert view.selection_label.value == "sezione 1 · Prima"
+        assert view.chip_bar.visible is True
+
+        view._ctrl_down = True
+        view._section_click(second.id)
+        assert state.context.sections == (root.id, second.id)
+        assert view.selection_label.value == "2 sezioni selezionate"
+
+        view._shift_down = True
+        view._section_click(third.id)
+        # L'ancora è l'ultima sezione cliccata: l'intervallo parte da lì.
+        assert state.context.sections == (second.id, third.id)
+        assert view.selection_label.value == "2 sezioni selezionate"
+    finally:
+        conn.close()
+
+
+def test_section_title_click_does_not_collapse(tmp_path):
+    conn = open_database(tmp_path / "editor.db")
+    try:
+        state = EditorState.create(conn, "Libro")
+        root = state.tree()[0].section
+        view, _ = _view(tmp_path, state)
+        view.build()
+
+        view._section_click(root.id)
+
+        assert state.repos.sections.require(root.id).collapsed is False
+        view._toggle_section(root.id)
+        assert state.repos.sections.require(root.id).collapsed is True
+    finally:
+        conn.close()
+
+
+def test_index_click_selects_and_jumps(tmp_path):
+    conn = open_database(tmp_path / "editor.db")
+    try:
+        state = EditorState.create(conn, "Libro")
+        first = state.tree()[0].section
+        second = state.add_section("Seconda")
+        view, _ = _view(tmp_path, state)
+        view.build()
+        view.toggle_index()
+
+        view._index_click(second.id)
+
+        assert state.context.sections == (second.id,)
+        assert view.focused_section_id == second.id
+        by_id = {entry.section.id: entry.section for entry in state.outline()}
+        assert by_id[second.id].collapsed is False
+        assert by_id[first.id].collapsed is True
+        assert view.selection_label.value == "sezione 2 · Seconda"
     finally:
         conn.close()
