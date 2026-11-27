@@ -160,6 +160,52 @@ class Source:
 
 
 @dataclass(frozen=True)
+class Session:
+    id: str
+    project_id: str
+    title: str
+    started_at: str
+    ended_at: str | None
+    summary: str
+    last_agent: str
+
+    @classmethod
+    def from_row(cls, row: sqlite3.Row) -> Session:
+        return cls(
+            id=row["id"],
+            project_id=row["project_id"],
+            title=row["title"],
+            started_at=row["started_at"],
+            ended_at=row["ended_at"],
+            summary=row["summary"],
+            last_agent=row["last_agent"],
+        )
+
+
+@dataclass(frozen=True)
+class Message:
+    id: str
+    session_id: str
+    role: str
+    agent: str | None
+    content: str
+    meta: dict[str, Any] = field(default_factory=dict)
+    created_at: str = ""
+
+    @classmethod
+    def from_row(cls, row: sqlite3.Row) -> Message:
+        return cls(
+            id=row["id"],
+            session_id=row["session_id"],
+            role=row["role"],
+            agent=row["agent"],
+            content=row["content"],
+            meta=_json_dict(row["meta_json"]),
+            created_at=row["created_at"],
+        )
+
+
+@dataclass(frozen=True)
 class Revision:
     id: str
     document_id: str

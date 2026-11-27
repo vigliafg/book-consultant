@@ -257,7 +257,55 @@ Registro cronologico. Le voci si aggiungono **alla fine di ogni ondata**, non du
 - **Problemi/blocchi**: `~/openr.txt` resta `644 root:root`; lo smoke ha usato la chiave da ambiente. Il costo per chiamata è trascurabile ma il tier Contributor resta soggetto all'avviso privacy previsto in UI.
 - **Prossimo passo**: Onda 11 — M5b, orchestrator (protocollo JSON, sessioni, budget di contesto, proposta base).
 
-## Handoff ciclo 4 — dopo l'onda 12 — _vuoto_
+## Onda 11 — Orchestrator (M5b) — 2026-11-27
+
+- **Obiettivo**: trasformare il gateway in una conversazione con sessioni, contesto mirato, protocollo JSON validato e proposte verificabili.
+- **Fatto**:
+  - `llm/protocol.py`: schema strict con `reply_markdown`, `actions`, `done` e `args_json` come stringa; parsing con controllo di campi extra, tipi, tool e JSON interno; supporto a un code fence; `ProtocolError` con il testo originale; messaggio di riparazione e fallback testuale senza azioni;
+  - `llm/context.py`: contesto a priorità (blocco attivo, selezione, blocchi, sezioni, indice, fonti, sessioni), stima token a 4 caratteri/token, taglio deterministico entro il budget, resa delimitata da `<contesto>` con dichiarazione esplicita che il materiale non è un'istruzione;
+  - `llm/orchestrator.py`: `Orchestrator.send` persiste il messaggio utente, costruisce contesto e history, chiama il gateway con schema e `reasoning.effort=low`, valida, fa **un solo** repair, poi salva la risposta con metadati (usage, azioni, proposta, contesto, esito del protocollo); `start_session`/`end_session` e riassunto automatico;
+  - `Proposal` con target (blocco, sezione o documento), `base_revision_id`, controllo di revisione, esistenza del blocco/sezione e hash atteso; `proposal_from_message` ricostruisce la proposta dai metadati;
+  - modelli `Session` e `Message` e repository sessioni completo (creazione, elenco, messaggi, chiusura, riassunti, ruoli validati);
+  - la cancellazione o un errore di rete lasciano il messaggio utente persistito e nessuna risposta inventata.
+- **Verifica**:
+  - 15 test sul protocollo, 6 sul repository sessioni e 10 sull'orchestrator: giro completo, repair, fallback, proposta obsoleta per revisione e per hash, cancellazione, errore di rete, budget, summary;
+  - **238 test verdi**, `ruff` pulito;
+  - smoke reale con `meta/muse-spark-1.3-contributor`: `protocol_ok=True`, nessun repair, tool `proposal.rewrite`, `expected_hash` e `base_revision` corretti, proposta non obsoleta, contesto 113/6000 token, 1.253 token totali, $0,0001887.
+- **File**: `src/book_consultant/models.py`, `src/book_consultant/repo/sessions.py`, `src/book_consultant/repo/ids.py`, `src/book_consultant/llm/protocol.py`, `src/book_consultant/llm/context.py`, `src/book_consultant/llm/orchestrator.py`, `src/book_consultant/llm/__init__.py`, `tests/test_protocol.py`, `tests/test_sessions_repo.py`, `tests/test_orchestrator.py`.
+- **Decisioni**: il gateway non conosce il protocollo; l'orchestrator è l'unico punto che valida, ripara una volta e crea proposte. Le azioni non vengono mai eseguite in M5b: la proposta è un dato con precondizioni. La history è limitata agli ultimi 10 messaggi e il contesto è sempre tagliato per priorità, non per caso. Il fallback dopo due risposte invalide mostra il testo e non esegue azioni.
+- **Problemi/blocchi**: manca ancora la permission matrix e il registry dei tool (M6a); la UI chat arriva in M7. Il modello può scegliere di non proporre azioni: il protocollo resta valido e la proposta è assente.
+- **Prossimo passo**: Onda 12 — M6a, agenti base: tool registry, permessi, proposta/applica/rifiuta.
+
+## Onda 12 — Agenti base, tool e proposte (M6a) — 2026-11-27
+
+- **Obiettivo**: dare agli agenti tool espliciti con permessi, e rendere le proposte applicabili o rifiutabili in modo sicuro.
+- **Fatto**:
+  - `llm/tools.py`: registry di `editor.context`, `proposal.rewrite`, `proposal.insert`, `proposal.delete`, `proposal.section`; schemi JSON con `additionalProperties: false`; validatore del sottoinsieme JSON Schema usato dai tool; matrice dei permessi per le sei identità (assistente e cinque personalità); `tool_hints` genera il system prompt con i soli tool abilitati;
+  - `llm/proposals.py`: applicazione con precondizioni (revisione, esistenza, hash, intervallo, sezione, tipo di blocco), esecuzione dei tool, flush e **checkpoint**; rifiuto idempotente; stato `pending|applied|rejected` in `messages.meta_json`, senza tabella dedicata;
+  - `Orchestrator`: valida l'agente, filtra le azioni non permesse **prima** di creare la proposta, registra `attempted_actions` e `permission_errors`, mantiene il testo della risposta; il controllo dei permessi viene ripetuto all'applicazione come difesa in profondità;
+  - `proposal.rewrite` supporta la sostituzione dell'intero blocco o dell'intervallo `start`/`end`; `insert` rispetta `after_block_id`; `delete` è logico; `section` rinomina o crea;
+  - `SessionRepository.update_message_meta` per aggiornare lo stato della proposta.
+- **Verifica**:
+  - 10 test sui tool e i permessi, 12 su applicazione/rifiuto/conflitti, 10 sugli agenti (incluse le cinque personalità scriptate);
+  - **270 test verdi**, `ruff` pulito;
+  - smoke reale: proposta generata dall'Editore, applicata sul database temporaneo, testo sostituito, revisioni da 2 a 3, checkpoint creato, stato `applied`.
+- **File**: `src/book_consultant/llm/tools.py`, `src/book_consultant/llm/proposals.py`, `src/book_consultant/llm/orchestrator.py`, `src/book_consultant/llm/__init__.py`, `src/book_consultant/repo/sessions.py`, `tests/test_tools.py`, `tests/test_proposals.py`, `tests/test_agents.py`.
+- **Decisioni**: i tool sono proposal-based e non hanno accesso a filesystem o shell; i permessi vivono in una matrice esplicita e vengono controllati due volte (creazione e applicazione); una proposta applicata non si riapplica; un conflitto lascia tutto invariato e la proposta `pending`; ogni applicazione con modifiche crea un checkpoint e reindicizza il Second Brain.
+- **Problemi/blocchi**: l'applicazione di più azioni non è un'unica transazione SQL (le precondizioni sono verificate tutte prima, quindi il rischio è limitato); i tool per tabelle, immagini, diagrammi, ricerca e note arrivano con M6b/M9; manca la UI delle card proposta (M7).
+- **Prossimo passo**: Onda 13 — M6b, cinque personalità complete (Ricercatore con fonti, Integratore, Rifinitore, Illustratore con tabelle/diagrammi, Editore globale).
+
+## Handoff ciclo 4 — dopo l'onda 12 — 2026-11-27
+
+**Ciclo 4 concluso: onde 10–12.** Il modello parla, propone e l'utente può applicare o rifiutare.
+
+- **Onda 10 (M5a)**: gateway OpenRouter con streaming SSE, structured outputs, retry/backoff, timeout, usage e errori tipizzati; 17 test e smoke reale a 3,17 s.
+- **Onda 11 (M5b)**: orchestrator con sessioni e messaggi, protocollo JSON strict, un solo repair, contesto a budget e proposte con revisione/hash; 31 test e smoke reale con `proposal.rewrite`.
+- **Onda 12 (M6a)**: tool registry, matrice dei permessi, applicazione/rifiuto con precondizioni e checkpoint, filtro delle azioni non permesse; 32 test e smoke reale di applicazione.
+- **Stato verificato**: **270 test verdi**, `ruff` pulito, `main` sincronizzato.
+- **Vincoli da non perdere**: nessun segreto fuori da `keys.py`; `args_json` è una stringa; schema strict; `max_tokens` 3000; un solo repair; nessun tool di filesystem/shell; materiale importato non fidato; ogni modifica passa da una proposta approvata; checkpoint obbligatorio.
+- **Rischi aperti**: `~/openr.txt` ancora `644 root:root`; l'applicazione multi-azione non è una singola transazione SQL; mancano i tool avanzati (tabelle, immagini, diagrammi, ricerca) e la chat UI.
+- **Prossima ondata**: **13 — M6b, cinque personalità complete** (prompt dedicati e tool di Ricercatore, Integratore, Rifinitore, Illustratore, Editore), poi M7 chat UI e M8 export.
+- **Dopo la compattazione**: leggere `ONDATE.md`, `STATO.md`, questo handoff; poi `git status -sb`, `pytest -q`, `ruff check src tests`.
 
 ## Handoff ciclo 5 — dopo l'onda 15 — _vuoto_
 

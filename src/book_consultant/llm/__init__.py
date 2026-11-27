@@ -1,4 +1,4 @@
-"""Gateway LLM dell'applicazione (OpenRouter come default)."""
+"""Gateway LLM e orchestrator dell'applicazione (OpenRouter come default)."""
 
 from .client import (
     DEFAULT_MAX_TOKENS,
@@ -8,6 +8,13 @@ from .client import (
     ProviderConfig,
     StreamEvent,
     Usage,
+)
+from .context import (
+    DEFAULT_TOKEN_BUDGET,
+    build_agent_context,
+    context_summary,
+    estimate_tokens,
+    render_context,
 )
 from .errors import (
     AccessDeniedError,
@@ -21,10 +28,60 @@ from .errors import (
     ProviderUnavailableError,
     RateLimitError,
 )
+from .orchestrator import (
+    AGENT_BRIEFS,
+    AGENT_LABELS,
+    DEFAULT_AGENT,
+    Orchestrator,
+    Proposal,
+    Turn,
+    proposal_from_message,
+)
+from .proposals import (
+    ApplyResult,
+    ProposalError,
+    ProposalStateError,
+    apply_proposal,
+    proposal_status,
+    reject_proposal,
+)
+from .protocol import (
+    RESPONSE_SCHEMA,
+    Action,
+    AgentResponse,
+    ProtocolError,
+    fallback_response,
+    parse_response,
+    repair_message,
+)
+from .tools import (
+    AGENTS,
+    PERMISSIONS,
+    TOOLS,
+    ToolError,
+    ToolSpec,
+    allowed_tools,
+    can_use,
+    check_permissions,
+    tool_hints,
+    validate_action,
+    validate_agent,
+)
 
 __all__ = [
+    "AGENTS",
+    "AGENT_BRIEFS",
+    "AGENT_LABELS",
+    "DEFAULT_AGENT",
     "DEFAULT_MAX_TOKENS",
+    "DEFAULT_TOKEN_BUDGET",
+    "PERMISSIONS",
+    "RESPONSE_SCHEMA",
+    "TOOLS",
     "AccessDeniedError",
+    "Action",
+    "AgentResponse",
+    "ApplyResult",
     "AuthenticationError",
     "ChatMessage",
     "ChatResult",
@@ -35,9 +92,34 @@ __all__ = [
     "LLMGateway",
     "MissingKeyError",
     "NetworkError",
+    "Orchestrator",
+    "Proposal",
+    "ProposalError",
+    "ProposalStateError",
+    "ProtocolError",
     "ProviderConfig",
     "ProviderUnavailableError",
     "RateLimitError",
     "StreamEvent",
+    "ToolError",
+    "ToolSpec",
+    "Turn",
     "Usage",
+    "allowed_tools",
+    "apply_proposal",
+    "build_agent_context",
+    "can_use",
+    "check_permissions",
+    "context_summary",
+    "estimate_tokens",
+    "fallback_response",
+    "parse_response",
+    "proposal_from_message",
+    "proposal_status",
+    "reject_proposal",
+    "render_context",
+    "repair_message",
+    "tool_hints",
+    "validate_action",
+    "validate_agent",
 ]

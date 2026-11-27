@@ -13,6 +13,7 @@ PREFIXES = {
     "asset": "ast",
     "source": "src",
     "session": "ses",
+    "message": "msg",
 }
 
 

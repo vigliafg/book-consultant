@@ -1,0 +1,129 @@
+from __future__ import annotations
+
+import json
+
+import pytest
+
+from book_consultant.llm import (
+    AGENTS,
+    PERMISSIONS,
+    TOOLS,
+    ToolError,
+    allowed_tools,
+    can_use,
+    check_permissions,
+    tool_hints,
+    validate_action,
+    validate_agent,
+)
+from book_consultant.repo import ValidationError
+
+
+def test_registry_contains_base_tools_with_strict_args():
+    assert set(TOOLS) == {
+        "editor.context",
+        "proposal.rewrite",
+        "proposal.insert",
+        "proposal.delete",
+        "proposal.section",
+    }
+    for spec in TOOLS.values():
+        assert spec.args_schema["type"] == "object"
+        assert spec.args_schema["additionalProperties"] is False
+        assert spec.name in TOOLS
+
+
+def test_permission_matrix_is_explicit():
+    assert set(PERMISSIONS) == set(AGENTS)
+    assert set(allowed_tools("assistente")) == set(TOOLS)
+    assert allowed_tools("ricercatore") == ("editor.context",)
+    assert can_use("rifinitore", "proposal.rewrite")
+    assert not can_use("rifinitore", "proposal.insert")
+    assert can_use("integratore", "proposal.insert")
+    assert not can_use("integratore", "proposal.rewrite")
+    assert can_use("editore", "proposal.section")
+    assert not can_use("editore", "proposal.delete")
+    assert can_use("illustratore", "proposal.rewrite")
+
+
+def test_unknown_agent_has_no_tools_and_is_rejected():
+    assert allowed_tools("sconosciuto") == ()
+    assert not can_use("sconosciuto", "editor.context")
+    with pytest.raises(ValidationError, match="Agente sconosciuto"):
+        validate_agent("sconosciuto")
+
+
+def test_check_permissions_reports_unknown_and_denied():
+    errors = check_permissions(
+        "ricercatore", ["proposal.rewrite", "shell.run"]
+    )
+
+    assert len(errors) == 2
+    assert "non può usare proposal.rewrite" in errors[0]
+    assert "Tool sconosciuto: shell.run" in errors[1]
+
+
+def test_validate_rewrite_args():
+    validate_action(
+        "proposal.rewrite",
+        {"block_id": "blk_1", "text": "nuovo", "start": 0, "end": 2},
+    )
+
+    with pytest.raises(ToolError, match="block_id è obbligatorio"):
+        validate_action("proposal.rewrite", {"text": "nuovo"})
+    with pytest.raises(ToolError, match="campi non ammessi"):
+        validate_action(
+            "proposal.rewrite",
+            {"block_id": "blk_1", "text": "x", "shell": "rm"},
+        )
+    with pytest.raises(ToolError, match="start deve essere un intero"):
+        validate_action(
+            "proposal.rewrite",
+            {"block_id": "blk_1", "text": "x", "start": "0"},
+        )
+
+
+def test_validate_insert_and_section_args():
+    validate_action(
+        "proposal.insert",
+        {"section_id": "sec_1", "text": "x", "type": "table"},
+    )
+    validate_action("proposal.section", {"title": "Nuova"})
+
+    with pytest.raises(ToolError, match="non è tra i valori ammessi"):
+        validate_action(
+            "proposal.insert",
+            {"section_id": "sec_1", "text": "x", "type": "video"},
+        )
+    with pytest.raises(ToolError, match="title è obbligatorio"):
+        validate_action("proposal.section", {})
+
+
+def test_validate_delete_and_context_args():
+    validate_action("proposal.delete", {"block_id": "blk_1"})
+    validate_action("editor.context", {"include": ["outline", "sources"]})
+
+    with pytest.raises(ToolError, match="non è tra i valori ammessi"):
+        validate_action("editor.context", {"include": ["segreto"]})
+
+
+def test_unknown_tool_is_rejected():
+    with pytest.raises(ToolError, match="Tool sconosciuto"):
+        validate_action("shell.run", {})
+
+
+def test_tool_hints_only_include_allowed_tools():
+    hints = tool_hints("rifinitore")
+
+    assert "proposal.rewrite" in hints
+    assert "proposal.insert" not in hints
+    assert "Non usare altri tool" in hints
+    assert "proposal.rewrite" in tool_hints("assistente")
+
+
+def test_example_action_serializes_args_as_string():
+    from book_consultant.llm.tools import example_action
+
+    action = example_action("proposal.rewrite", {"block_id": "blk_1"})
+    assert isinstance(action["args_json"], str)
+    assert json.loads(action["args_json"]) == {"block_id": "blk_1"}

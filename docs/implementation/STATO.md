@@ -4,11 +4,13 @@
 
 ## Ora
 
-- **Fase**: implementazione, ciclo 4.
-- **Ultima ondata completata**: 10 (M5a, gateway OpenRouter).
-- **Prossima ondata**: **11 — M5b, orchestrator (protocollo JSON, sessioni, budget di contesto, proposta base)**.
+- **Fase**: implementazione, ciclo 5.
+- **Ultima ondata completata**: 12 (M6a, agenti base, tool e proposte).
+- **Prossima ondata**: **13 — M6b, cinque personalità complete**.
 - **Repository**: `https://github.com/vigliafg/book-consultant`, branch `main`.
-- **Codice applicativo**: shell Flet, database SQLite, repository tipizzati, versioning live, Second Brain, editor completo (indice, segnalibri, focus, contesto, chip), import di PDF/DOCX/HTML/MD/TXT con fonti e gateway LLM OpenRouter con streaming ed errori tipizzati.
+- **Codice applicativo**: shell Flet, database SQLite, repository tipizzati, versioning live, Second Brain, editor completo (indice, segnalibri, focus, contesto, chip), import di PDF/DOCX/HTML/MD/TXT con fonti, gateway OpenRouter, orchestrator con sessioni/protocollo/budget e agenti proposal-based con tool, permessi, applicazione e rifiuto.
+- **Report**: [`docs/plans/spike-report.md`](../plans/spike-report.md) — esito GO con sei vincoli.
+- **Ciclo 4**: chiuso, handoff in [`DIARIO.md`](DIARIO.md).
 - **Report**: [`docs/plans/spike-report.md`](../plans/spike-report.md) — esito GO con sei vincoli.
 - **Ciclo 3**: chiuso, handoff in [`DIARIO.md`](DIARIO.md).
 
@@ -50,6 +52,9 @@
 - Import senza LLM: dispatch per estensione, MarkItDown con fallback Pandoc, PDF con `pypdf` + `pdfplumber` (dimensione/grassetto per i titoli), copia dell'originale in `sources/` con hash, checkpoint finale. Niente OCR né immagini in v1.
 - Gateway LLM unico e provider-agnostico (`llm/client.py`): streaming SSE, structured outputs via `response_format`, `max_tokens` 3000, `reasoning.effort=low`, retry su 429/5xx/rete solo prima del testo, timeout, usage con costo. La chiave arriva solo da `keys.load_api_key()` o injection nei test e viene ripulita da ogni messaggio.
 - Il protocollo degli agenti (validazione JSON, un repair, proposte) resta fuori dal gateway e vive nell'orchestrator (M5b).
+- Orchestrator unico punto di conversazione: sessioni e messaggi tipizzati, history limitata, contesto a priorità con budget, schema strict, un solo repair e fallback testuale senza azioni. Le proposte portano target, `base_revision_id` e `expected_hash`, con controllo di obsolescenza; non vengono eseguite in M5b.
+- Agenti proposal-based: tool registry con schemi strict e matrice di permessi; i tool non permessi vengono filtrati alla creazione e bloccati di nuovo all'applicazione. Nessun accesso a filesystem o shell.
+- Proposte senza tabella dedicata: stato `pending|applied|rejected` in `messages.meta_json`; l'applicazione verifica tutte le precondizioni, esegue i tool, crea un checkpoint e reindicizza; il rifiuto non tocca il documento.
 
 ### Risultati del ciclo 1
 
@@ -109,6 +114,22 @@
 - 17 test con provider finto; **207 test verdi**; `ruff` pulito.
 - Smoke reale: 3,17 s, 316 token, $0,000055, JSON strict valido al primo colpo.
 
+### Risultati dell'onda 11 (orchestrator)
+
+- Protocollo JSON strict con `args_json` stringa, un solo repair e fallback senza azioni.
+- Contesto a priorità con budget: blocco attivo e selezione prima, poi indice, fonti e sessioni; materiale delimitato come non fidato.
+- Sessioni e messaggi persistiti; proposta con target, revisione e hash, marcata obsoleta se il documento cambia.
+- 31 test nuovi; **238 test verdi**; `ruff` pulito.
+- Smoke reale: `protocol_ok`, tool `proposal.rewrite`, proposta valida, 1.253 token, $0,0001887.
+
+### Risultati dell'onda 12 (agenti e proposte)
+
+- Tool registry con schemi strict e matrice di permessi per assistente e cinque personalità.
+- Applicazione e rifiuto delle proposte con stato in `messages.meta_json`, precondizioni, checkpoint e reindicizzazione.
+- Azioni non permesse filtrate dall'orchestrator e bloccate di nuovo all'applicazione.
+- 32 test nuovi; **270 test verdi**; `ruff` pulito.
+- Smoke reale: proposta dell'Editore applicata, testo sostituito, revisioni 2 → 3, stato `applied`.
+
 ### Da M0 (vincolanti)
 
 - Solo sezioni espanse renderizzate; al massimo ~100 blocchi vivi per sezione.
@@ -129,6 +150,9 @@
 | Contributor: prompt/output usati da Meta | accettato | Avviso UI + switch al modello standard |
 | Immagini 1K per la stampa | noto | Modello superiore per singola figura in M9 |
 | Latenza LLM 8–13 s | mitigato | Streaming, indicatore attività, contesto mirato; smoke M5a a 3,17 s su risposta breve |
+| Variabilità del modello sul protocollo JSON | mitigato | Schema strict, un repair, fallback testuale; smoke M5b con azione e hash corretti |
+| Proposta applicata su testo cambiato | mitigato | `expected_hash` + `base_revision`; la proposta è marcata obsoleta prima di M6 |
+| Applicazione multi-azione non atomica | noto | Tutte le precondizioni sono verificate prima; valutare una transazione unica in M6b/M10 |
 | Heading PDF inaffidabili | mitigato | `pdfplumber` con dimensione/grassetto in M4; fallback testo piatto + Integratore |
 | Import senza OCR | noto | PDF scansionati marcati `needs_ocr`, nessun OCR in v1 |
 | Import senza immagini | noto | DOCX/HTML: solo testo in M4; immagini estratte in M9 |
