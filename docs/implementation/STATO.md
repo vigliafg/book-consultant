@@ -5,10 +5,10 @@
 ## Ora
 
 - **Fase**: implementazione, ciclo 2.
-- **Ultima ondata completata**: 3 (M2a, modello e repository).
-- **Prossima ondata**: **4 — M2b, versioning live**.
+- **Ultima ondata completata**: 4 (M2b, versioning live).
+- **Prossima ondata**: **5 — M2c, Second Brain (outline, FTS5, context builder, `brain.json`)**.
 - **Repository**: `https://github.com/vigliafg/book-consultant`, branch `main`.
-- **Codice applicativo**: shell Flet funzionante, schema SQLite v1, modelli e repository tipizzati.
+- **Codice applicativo**: shell Flet funzionante, schema SQLite v1, modelli e repository tipizzati, versioning live con snapshot, checkpoint, restore e retention.
 - **Report**: [`docs/plans/spike-report.md`](../plans/spike-report.md) — esito GO con sei vincoli.
 - **Ciclo 1**: chiuso, handoff in [`DIARIO.md`](DIARIO.md).
 
@@ -41,6 +41,8 @@
 - Impostazioni applicative in `settings.json` (scrittura atomica); impostazioni di progetto in `projects.settings_json`.
 - Tema scuro predefinito con palette in `ui/theme.py`; toggle chiaro/scuro persistito.
 - Repository come unico accesso al DB, modelli immutabili, ID prefissati, cancellazioni logiche, indici sempre normalizzati, controllo dei cicli nei repository.
+- Versioning senza thread: flush a 1,5 s, autosave ogni 10 s, checkpoint espliciti, restore sempre reversibile (backup + nuova revisione), retention pura con cap sulle sole autosave.
+- Snapshot JSON+zlib con `snapshot_version` indipendente da `SCHEMA_VERSION`; le revisioni conservano `base_revision_id` e `summary`.
 
 ### Risultati del ciclo 1
 
@@ -52,6 +54,12 @@
 - `flet-webview` escluso: non supporta Linux né Windows.
 - Web ricerca: DuckDuckGo default, provider a chiave opzionali, attiva da M9.
 - PDF: testo paginato con `pypdf`; niente OCR in v1; PDF scansionati marcati `needs_ocr`.
+
+### Risultati dell'onda 4 (versioning)
+
+- Crash test reale: processo figlio terminato con `os._exit(73)` prima del flush; testo durevole intatto, recupero con un nuovo flush.
+- Benchmark 300 pagine: 1500 blocchi, 567.000 caratteri; snapshot in memoria 10 ms, zlib 10 ms, decompressione 4 ms, 45,5 KB compressi; checkpoint 21 ms; restore 99 ms; database 1,34 MB.
+- 103 test verdi (inclusi `test_versioning` e `test_retention`); `ruff` pulito.
 
 ### Da M0 (vincolanti)
 
@@ -92,6 +100,10 @@ flet run src/main.py
 ./spikes/run_editor_probe.sh realistic
 python -m spikes.snapshot_bench
 python -m spikes.diagram_probe
+
+# versioning
+python tools/bench_versioning.py
+python tools/crash_test_versioning.py
 
 # ambiente
 python tools/check_env.py

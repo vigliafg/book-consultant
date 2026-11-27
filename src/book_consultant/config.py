@@ -71,6 +71,7 @@ class Settings:
     theme_mode: str = "dark"
     contributor_acknowledged: bool = False
     preview_width: int = 520
+    retention_max_bytes: int = 500 * 1024 * 1024
     extra: dict[str, Any] = field(default_factory=dict)
 
     @property

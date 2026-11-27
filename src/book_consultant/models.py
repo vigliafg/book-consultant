@@ -7,6 +7,10 @@ import sqlite3
 from dataclasses import dataclass, field
 from typing import Any
 
+# Versione del formato degli snapshot delle revisioni. Diversa da
+# `SCHEMA_VERSION`: qui cambia la forma del JSON, non le tabelle SQLite.
+SNAPSHOT_VERSION = 1
+
 
 def _json_dict(value: str | None) -> dict[str, Any]:
     if not value:
@@ -82,6 +86,38 @@ class Section:
             bookmarked=bool(row["bookmarked"]),
             deleted=bool(row["deleted"]),
             updated_at=row["updated_at"],
+        )
+
+
+@dataclass(frozen=True)
+class Revision:
+    id: str
+    document_id: str
+    created_at: str
+    actor: str
+    kind: str
+    base_revision_id: str | None
+    schema_version: int
+    summary: str
+    size_bytes: int
+
+    @property
+    def is_pinned(self) -> bool:
+        """Le revisioni che la retention non deve mai eliminare."""
+        return self.kind != "autosave"
+
+    @classmethod
+    def from_row(cls, row: sqlite3.Row) -> Revision:
+        return cls(
+            id=row["id"],
+            document_id=row["document_id"],
+            created_at=row["created_at"],
+            actor=row["actor"],
+            kind=row["kind"],
+            base_revision_id=row["base_revision_id"],
+            schema_version=row["schema_version"],
+            summary=row["summary"],
+            size_bytes=int(row["size_bytes"]),
         )
 
 

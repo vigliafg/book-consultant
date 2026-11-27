@@ -107,6 +107,25 @@ Registro cronologico. Le voci si aggiungono **alla fine di ogni ondata**, non du
 - **Prossima ondata**: **4 — M2b versioning**: flush a 1,5 s, snapshot JSON+zlib, checkpoint, restore, retention e crash test. Poi M2c (Second Brain/FTS5) e M3a (editor).
 - **Dopo la compattazione**: leggere `ONDATE.md`, `STATO.md`, questo handoff; poi `git status -sb`, `pytest -q`, `ruff check src tests`.
 
+## Onda 4 — Versioning live (M2b) — 2026-11-27
+
+- **Obiettivo**: durevolezza con debounce, cronologia a snapshot, checkpoint/restore, retention, crash test e benchmark.
+- **Fatto**:
+  - `repo/revisions.py`: repository delle revisioni con snapshot BLOB, `base_revision_id`, `schema_version`, dimensione calcolata e cronologia;
+  - `repo/content.py`: lettura e sostituzione atomica dell'intero contenuto di un documento, usata da snapshot e restore;
+  - `versioning.py`: `VersioningService` sincrono con clock iniettato — `stage_text`/`stage_attrs`, flush a 1,5 s, autosave coalescente a 10 s, `checkpoint`, `restore` non distruttivo, `diff` con `difflib`, `snapshot_state`, `database_size`;
+  - snapshot JSON con `snapshot_version`, `rev_counter`, metadati, sezioni e blocchi; compressione zlib; `SnapshotError` e `upgrade_snapshot` per rifiutare versioni future;
+  - `retention.py`: diradamento 1/10 s nell'ultima ora, 1/min nell'ultimo giorno, 1/h prima; checkpoint/restore/import/export mai eliminati; cap globale applicato alle sole autosave;
+  - `Settings.retention_max_bytes` (default 500 MB) per il cap.
+- **Verifica**:
+  - crash test reale con processo figlio (`tools/crash_test_versioning.py`): il figlio esce con `os._exit(73)` prima del flush, il padre ritrova il testo durevole e recupera con un nuovo flush;
+  - benchmark 300 pagine (`tools/bench_versioning.py`): 1500 blocchi, 567.000 caratteri, snapshot 10 ms, zlib 10 ms, decompressione 4 ms, 45,5 KB compressi, checkpoint 21 ms, restore 99 ms, database 1,34 MB;
+  - 103 test verdi, `ruff` pulito.
+- **File**: `src/book_consultant/versioning.py`, `src/book_consultant/retention.py`, `src/book_consultant/repo/revisions.py`, `src/book_consultant/repo/content.py`, `src/book_consultant/models.py`, `src/book_consultant/db/schema.py`, `src/book_consultant/config.py`, `tests/test_versioning.py`, `tests/test_retention.py`, `tools/bench_versioning.py`, `tools/crash_test_versioning.py`.
+- **Decisioni**: nessun thread nel servizio — la UI guiderà `flush_due()` da un task asincrono; il flush non crea revisioni quando non scrive nulla; `checkpoint` scrive il buffer senza autosave intermedie; il restore salva prima un checkpoint di backup e poi una revisione `restore`, quindi è sempre reversibile; la retention è pura, testabile e non tocca mai le revisioni pinned.
+- **Problemi/blocchi**: nessuno. Le soglie M0 (snapshot <1 MB, restore <500 ms) sono rispettate con margine.
+- **Prossimo passo**: Onda 5 — M2c, Second Brain (outline, FTS5, context builder, `brain.json`).
+
 ## Handoff ciclo 2 — dopo l'onda 6 — _vuoto_
 
 ## Handoff ciclo 3 — dopo l'onda 9 — _vuoto_

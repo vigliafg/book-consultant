@@ -45,6 +45,7 @@ def test_missing_settings_returns_defaults(tmp_path):
     loaded = load_settings(app_paths(tmp_path))
     assert loaded.model == DEFAULT_MODEL
     assert loaded.theme_mode == "dark"
+    assert loaded.retention_max_bytes == 500 * 1024 * 1024
 
 
 def test_broken_settings_returns_defaults(tmp_path):

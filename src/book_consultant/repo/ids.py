@@ -9,6 +9,7 @@ PREFIXES = {
     "document": "doc",
     "section": "sec",
     "block": "blk",
+    "revision": "rev",
 }
 
 

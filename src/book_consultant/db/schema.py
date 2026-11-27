@@ -151,6 +151,11 @@ def now_iso() -> str:
     return datetime.now(UTC).isoformat(timespec="seconds")
 
 
+def now_iso_us() -> str:
+    """Timestamp con microsecondi: serve a ordinare le revisioni ravvicinate."""
+    return datetime.now(UTC).isoformat(timespec="microseconds")
+
+
 def apply_schema(conn: sqlite3.Connection) -> None:
     """Crea le tabelle se mancano e registra la versione. Idempotente."""
     with conn:
