@@ -46,7 +46,7 @@ src/book_consultant/
   context.py                    blocco attivo, cursore, selezione testo, sezioni
   editor.py                     stato dell'editor, testabile senza Flet
   importer.py                   import PDF/DOCX/HTML/MD/TXT in sezioni e fonti
-  llm/                          gateway, protocollo, contesto, orchestrator, tool, proposte
+  llm/                          gateway, agenti, protocollo, contesto, orchestrator, tool, proposte
   db/                           connessione SQLite e schema v1
   repo/                         repository (progetti, documenti, sezioni, blocchi, revisioni, fonti, asset)
   ui/theme.py                   palette e tema

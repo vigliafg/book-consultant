@@ -36,7 +36,7 @@ Il piano completo resta in [`docs/plans/2026-11-27-book-consultant.md`](../plans
 
 **Totale: 18 ondate, 6 cicli.** Le ondate 1–15 portano alla verticale completa; 16–18 completano ricerca/immagini e release.
 
-**Avanzamento**: onde 1–12 completate il 2026-11-27 (ciclo 4 chiuso). Prossima: onda 13 (M6b).
+**Avanzamento**: onde 1–13 completate il 2026-11-27 (ciclo 5 in corso). Prossima: onda 14 (M7).
 
 ## Handoff e compattazione
 

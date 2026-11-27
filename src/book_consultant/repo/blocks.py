@@ -144,6 +144,35 @@ class BlockRepository:
             )
         return self.require(block_id)
 
+    def update_content(
+        self,
+        block_id: str,
+        *,
+        type: str | None = None,
+        text: str | None = None,
+        attrs: dict[str, Any] | None = None,
+    ) -> Block:
+        """Sostituisce tipo, testo e attributi in un solo aggiornamento."""
+        current = self.require(block_id)
+        new_type = current.type if type is None else type
+        if new_type not in BLOCK_TYPES:
+            raise ValidationError(f"Tipo di blocco non valido: {new_type}")
+        new_text = current.text if text is None else text
+        new_attrs = current.attrs if attrs is None else attrs
+        with self.conn:
+            self.conn.execute(
+                "UPDATE blocks SET type = ?, text = ?, attrs_json = ?,"
+                " updated_at = ? WHERE id = ?",
+                (
+                    new_type,
+                    new_text,
+                    json.dumps(new_attrs),
+                    now_iso(),
+                    block_id,
+                ),
+            )
+        return self.require(block_id)
+
     def soft_delete(self, block_id: str) -> None:
         block = self.require(block_id)
         with self.conn:

@@ -13,7 +13,7 @@ from typing import Any
 
 from ..db.schema import now_iso_us
 from ..editor import EditorState
-from ..models import Message, Revision, Section
+from ..models import Block, Document, Message, Revision, Section
 from ..repo import Conflict, ValidationError
 from ..repo.blocks import BLOCK_TYPES
 from .orchestrator import Proposal, proposal_from_message
@@ -79,6 +79,7 @@ def apply_proposal(
 
     changed_blocks: list[str] = []
     changed_sections: list[str] = []
+    anchors: dict[str, str] = {}
     for action in actions:
         if not TOOLS[action.tool].mutating:
             continue
@@ -86,7 +87,7 @@ def apply_proposal(
             block_id = _apply_rewrite(editor, action)
             changed_blocks.append(block_id)
         elif action.tool == "proposal.insert":
-            block_id = _apply_insert(editor, action)
+            block_id = _apply_insert(editor, action, anchors)
             changed_blocks.append(block_id)
         elif action.tool == "proposal.delete":
             block_id = _apply_delete(editor, action)
@@ -94,6 +95,17 @@ def apply_proposal(
         elif action.tool == "proposal.section":
             section_id = _apply_section(editor, action)
             changed_sections.append(section_id)
+        elif action.tool == "proposal.table":
+            block_id = _apply_table(editor, action, anchors)
+            changed_blocks.append(block_id)
+        elif action.tool == "proposal.diagram":
+            block_id = _apply_diagram(editor, action, anchors)
+            changed_blocks.append(block_id)
+        elif action.tool == "proposal.image":
+            block_id = _apply_image(editor, action, anchors)
+            changed_blocks.append(block_id)
+        elif action.tool == "proposal.outline":
+            changed_sections.extend(_apply_outline(editor, action))
 
     mutating = any(TOOLS[action.tool].mutating for action in actions)
     revision = None
@@ -211,6 +223,141 @@ def _prevalidate(
                     raise ValidationError(
                         "La sezione padre appartiene a un altro documento"
                     )
+        elif action.tool in {
+            "proposal.table",
+            "proposal.diagram",
+            "proposal.image",
+        }:
+            _prevalidate_media(editor, action, document)
+        elif action.tool == "proposal.outline":
+            _prevalidate_outline(editor, action, document)
+
+
+# --- precondizioni dei tool avanzati ------------------------------------
+
+
+def _prevalidate_media(
+    editor: EditorState, action: Action, document: Document
+) -> None:
+    section = editor.repos.sections.require(str(action.args["section_id"]))
+    if section.document_id != document.id:
+        raise ValidationError("La sezione appartiene a un altro documento")
+    replace_id = action.args.get("replace_block_id")
+    if isinstance(replace_id, str) and replace_id:
+        block = editor.check_target(
+            replace_id,
+            expected_hash=_optional(action.args.get("expected_hash")),
+        )
+        if block.section_id != section.id:
+            raise ToolError(
+                "Il blocco da sostituire non appartiene alla sezione indicata"
+            )
+    after_id = action.args.get("after_block_id")
+    if isinstance(after_id, str) and after_id:
+        after = editor.repos.blocks.require(after_id)
+        if after.document_id != document.id:
+            raise ValidationError("Il blocco appartiene a un altro documento")
+        if after.section_id != section.id:
+            raise ToolError(
+                "after_block_id deve appartenere alla stessa sezione"
+            )
+
+
+def _prevalidate_outline(
+    editor: EditorState, action: Action, document: Document
+) -> None:
+    temp_ids: set[str] = set()
+    planned: dict[str, str | None] = {}
+
+    def current_parent(section_id: str) -> str | None:
+        if section_id in planned:
+            return planned[section_id]
+        section = editor.repos.sections.get(section_id)
+        return section.parent_id if section is not None else None
+
+    def creates_cycle(section_id: str, parent_id: str) -> bool:
+        current: str | None = parent_id
+        guard = 0
+        while current is not None and guard < 100:
+            if current == section_id:
+                return True
+            current = current_parent(current)
+            guard += 1
+        return False
+
+    for item in action.args.get("sections") or []:
+        section_id = item.get("section_id")
+        existing = None
+        if isinstance(section_id, str) and section_id:
+            existing = editor.repos.sections.get(section_id)
+            if existing is not None:
+                if existing.document_id != document.id:
+                    raise ValidationError(
+                        "La sezione appartiene a un altro documento"
+                    )
+            else:
+                temp_ids.add(section_id)
+
+        parent_raw = item.get("parent_id")
+        parent_id = parent_raw if isinstance(parent_raw, str) and parent_raw else None
+        if parent_id is not None:
+            parent = editor.repos.sections.get(parent_id)
+            if parent is not None:
+                if parent.document_id != document.id:
+                    raise ValidationError(
+                        "La sezione padre appartiene a un altro documento"
+                    )
+            elif parent_id not in temp_ids:
+                raise ToolError(f"parent_id sconosciuto: {parent_id}")
+            if existing is not None:
+                if parent_id == section_id:
+                    raise ToolError(
+                        "Una sezione non può essere figlia di se stessa"
+                    )
+                if creates_cycle(section_id, parent_id):
+                    raise ToolError(
+                        "Una sezione non può essere spostata dentro la "
+                        "propria discendenza"
+                    )
+
+        if isinstance(section_id, str) and section_id:
+            if existing is not None:
+                planned[section_id] = (
+                    parent_id if parent_id is not None else current_parent(
+                        section_id
+                    )
+                )
+            else:
+                planned[section_id] = parent_id
+
+        after_raw = item.get("after_section_id")
+        after_id = after_raw if isinstance(after_raw, str) and after_raw else None
+        if after_id is None:
+            continue
+        after = editor.repos.sections.get(after_id)
+        if isinstance(parent_id, str) and parent_id:
+            effective_parent: str | None = parent_id
+        elif existing is not None:
+            effective_parent = current_parent(section_id)
+        else:
+            effective_parent = parent_id
+        if after is not None:
+            if after.document_id != document.id:
+                raise ValidationError(
+                    "La sezione dopo cui spostare appartiene a un altro "
+                    "documento"
+                )
+            if current_parent(after_id) != effective_parent:
+                raise ToolError(
+                    "after_section_id deve appartenere allo stesso genitore"
+                )
+        elif after_id in temp_ids:
+            if current_parent(after_id) != effective_parent:
+                raise ToolError(
+                    "after_section_id deve appartenere allo stesso genitore"
+                )
+        else:
+            raise ToolError(f"after_section_id sconosciuto: {after_id}")
 
 
 # --- applicazione dei singoli tool ---------------------------------------
@@ -241,7 +388,9 @@ def _rewrite_text(current: str, args: dict[str, Any]) -> str:
     return current[:first] + str(args["text"]) + current[second:]
 
 
-def _apply_insert(editor: EditorState, action: Action) -> str:
+def _apply_insert(
+    editor: EditorState, action: Action, anchors: dict[str, str]
+) -> str:
     document = editor.document
     assert document is not None
     section_id = str(action.args["section_id"])
@@ -254,12 +403,7 @@ def _apply_insert(editor: EditorState, action: Action) -> str:
         str(action.args["text"]),
         attrs if isinstance(attrs, dict) else None,
     )
-    after_id = action.args.get("after_block_id")
-    if isinstance(after_id, str) and after_id:
-        after = editor.repos.blocks.require(after_id)
-        editor.repos.blocks.move(
-            block.id, section_id, after.order_index + 1
-        )
+    _place_after_anchor(editor, block, action, anchors)
     return block.id
 
 
@@ -285,6 +429,194 @@ def _apply_section(editor: EditorState, action: Action) -> str:
         parent_id if isinstance(parent_id, str) and parent_id else None,
     )
     return section.id
+
+
+def _apply_table(
+    editor: EditorState, action: Action, anchors: dict[str, str]
+) -> str:
+    columns = [str(value) for value in action.args["columns"]]
+    rows = [[str(cell) for cell in row] for row in action.args["rows"]]
+    attrs = {
+        "columns": columns,
+        "rows": rows,
+        "caption": str(action.args.get("caption") or ""),
+        "format": "markdown",
+    }
+    return _place_media_block(
+        editor,
+        action,
+        anchors,
+        block_type="table",
+        text=_table_markdown(columns, rows),
+        attrs=attrs,
+    )
+
+
+def _apply_diagram(
+    editor: EditorState, action: Action, anchors: dict[str, str]
+) -> str:
+    attrs = {
+        "engine": "mermaid",
+        "title": str(action.args["title"]),
+        "caption": str(action.args.get("caption") or ""),
+        "render_status": "pending",
+    }
+    return _place_media_block(
+        editor,
+        action,
+        anchors,
+        block_type="diagram",
+        text=str(action.args["source"]),
+        attrs=attrs,
+    )
+
+
+def _apply_image(
+    editor: EditorState, action: Action, anchors: dict[str, str]
+) -> str:
+    alt = str(action.args["alt"])
+    attrs = {
+        "role": "figure",
+        "prompt": str(action.args["prompt"]),
+        "alt": alt,
+        "caption": str(action.args.get("caption") or ""),
+        "aspect_ratio": str(action.args.get("aspect_ratio") or "1:1"),
+        "status": "requested",
+    }
+    return _place_media_block(
+        editor,
+        action,
+        anchors,
+        block_type="image",
+        text=alt,
+        attrs=attrs,
+    )
+
+
+def _place_media_block(
+    editor: EditorState,
+    action: Action,
+    anchors: dict[str, str],
+    *,
+    block_type: str,
+    text: str,
+    attrs: dict[str, Any],
+) -> str:
+    document = editor.document
+    assert document is not None
+    section_id = str(action.args["section_id"])
+    replace_id = action.args.get("replace_block_id")
+    if isinstance(replace_id, str) and replace_id:
+        block = editor.repos.blocks.update_content(
+            replace_id, type=block_type, text=text, attrs=attrs
+        )
+        return block.id
+    block = editor.repos.blocks.create(
+        document.id, section_id, block_type, text, attrs
+    )
+    _place_after_anchor(editor, block, action, anchors)
+    return block.id
+
+
+def _place_after_anchor(
+    editor: EditorState,
+    block: Block,
+    action: Action,
+    anchors: dict[str, str],
+) -> None:
+    """Inserisce dopo l'ancora, mantenendo l'ordine delle azioni correlate."""
+    requested = action.args.get("after_block_id")
+    if not (isinstance(requested, str) and requested):
+        return
+    anchor_id = anchors.get(requested, requested)
+    anchor = editor.repos.blocks.require(anchor_id)
+    editor.repos.blocks.move(block.id, block.section_id, anchor.order_index + 1)
+    for key, value in list(anchors.items()):
+        if value == anchor_id:
+            anchors[key] = block.id
+    anchors[requested] = block.id
+
+
+def _apply_outline(editor: EditorState, action: Action) -> tuple[str, ...]:
+    document = editor.document
+    assert document is not None
+    changed: list[str] = []
+    temp_map: dict[str, str] = {}
+    for item in action.args["sections"]:
+        title = str(item["title"])
+        raw_section_id = item.get("section_id")
+        parent_id = _resolve_reference(item.get("parent_id"), temp_map)
+        after_id = _resolve_reference(item.get("after_section_id"), temp_map)
+        existing = (
+            editor.repos.sections.get(raw_section_id)
+            if isinstance(raw_section_id, str) and raw_section_id
+            else None
+        )
+        if existing is not None:
+            section = existing
+            if section.title != title:
+                editor.repos.sections.update_title(section.id, title)
+            target_parent = (
+                parent_id if parent_id is not None else section.parent_id
+            )
+            if parent_id is not None or after_id is not None:
+                position = _outline_position(
+                    editor, target_parent, after_id, section.id
+                )
+                editor.repos.sections.move(section.id, target_parent, position)
+            changed.append(section.id)
+            continue
+        section = editor.repos.sections.create(document.id, title, parent_id)
+        if isinstance(raw_section_id, str) and raw_section_id:
+            temp_map[raw_section_id] = section.id
+        if after_id is not None:
+            section_after = _resolve_reference(after_id, temp_map)
+            position = _outline_position(
+                editor, parent_id, section_after, section.id
+            )
+            editor.repos.sections.move(section.id, parent_id, position)
+        changed.append(section.id)
+    return tuple(dict.fromkeys(changed))
+
+
+def _resolve_reference(
+    value: Any, temp_map: dict[str, str]
+) -> str | None:
+    if not (isinstance(value, str) and value):
+        return None
+    return temp_map.get(value, value)
+
+
+def _outline_position(
+    editor: EditorState,
+    parent_id: str | None,
+    after_id: Any,
+    moving_id: str,
+) -> int:
+    document = editor.document
+    assert document is not None
+    siblings = [
+        section.id
+        for section in editor.repos.sections.children(document.id, parent_id)
+        if section.id != moving_id
+    ]
+    if isinstance(after_id, str) and after_id in siblings:
+        return siblings.index(after_id) + 1
+    return len(siblings)
+
+
+def _table_markdown(columns: list[str], rows: list[list[str]]) -> str:
+    header = "| " + " | ".join(_table_cell(value) for value in columns) + " |"
+    separator = "| " + " | ".join("---" for _ in columns) + " |"
+    body = [
+        "| " + " | ".join(_table_cell(value) for value in row) + " |"
+        for row in rows
+    ]
+    return "\n".join([header, separator, *body])
+
+
+def _table_cell(value: str) -> str:
+    return value.replace("\\", "\\\\").replace("|", "\\|").replace("\n", "<br>")
 
 
 # --- stato ---------------------------------------------------------------

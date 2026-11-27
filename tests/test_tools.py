@@ -19,13 +19,17 @@ from book_consultant.llm import (
 from book_consultant.repo import ValidationError
 
 
-def test_registry_contains_base_tools_with_strict_args():
+def test_registry_contains_tools_with_strict_args():
     assert set(TOOLS) == {
         "editor.context",
         "proposal.rewrite",
         "proposal.insert",
         "proposal.delete",
         "proposal.section",
+        "proposal.table",
+        "proposal.diagram",
+        "proposal.image",
+        "proposal.outline",
     }
     for spec in TOOLS.values():
         assert spec.args_schema["type"] == "object"
@@ -40,10 +44,16 @@ def test_permission_matrix_is_explicit():
     assert can_use("rifinitore", "proposal.rewrite")
     assert not can_use("rifinitore", "proposal.insert")
     assert can_use("integratore", "proposal.insert")
+    assert can_use("integratore", "proposal.outline")
     assert not can_use("integratore", "proposal.rewrite")
     assert can_use("editore", "proposal.section")
     assert not can_use("editore", "proposal.delete")
     assert can_use("illustratore", "proposal.rewrite")
+    assert can_use("illustratore", "proposal.table")
+    assert can_use("illustratore", "proposal.diagram")
+    assert can_use("illustratore", "proposal.image")
+    assert not can_use("illustratore", "proposal.insert")
+    assert not can_use("ricercatore", "proposal.table")
 
 
 def test_unknown_agent_has_no_tools_and_is_rejected():
@@ -127,3 +137,138 @@ def test_example_action_serializes_args_as_string():
     action = example_action("proposal.rewrite", {"block_id": "blk_1"})
     assert isinstance(action["args_json"], str)
     assert json.loads(action["args_json"]) == {"block_id": "blk_1"}
+
+
+def test_validate_table_args_and_row_width():
+    validate_action(
+        "proposal.table",
+        {
+            "section_id": "sec_1",
+            "columns": ["Voce", "Valore"],
+            "rows": [["A", "1"], ["B", "2"]],
+            "caption": "Dati",
+        },
+    )
+
+    with pytest.raises(ToolError, match="almeno 1 elementi"):
+        validate_action(
+            "proposal.table",
+            {"section_id": "sec_1", "columns": [], "rows": [["A"]]},
+        )
+    with pytest.raises(ToolError, match="deve avere 2 celle"):
+        validate_action(
+            "proposal.table",
+            {
+                "section_id": "sec_1",
+                "columns": ["A", "B"],
+                "rows": [["solo una"]],
+            },
+        )
+    with pytest.raises(ToolError, match="non possono convivere"):
+        validate_action(
+            "proposal.table",
+            {
+                "section_id": "sec_1",
+                "after_block_id": "blk_1",
+                "replace_block_id": "blk_2",
+                "columns": ["A"],
+                "rows": [["1"]],
+            },
+        )
+
+
+def test_validate_diagram_and_image_args():
+    validate_action(
+        "proposal.diagram",
+        {
+            "section_id": "sec_1",
+            "title": "Flusso",
+            "source": "flowchart LR\nA --> B",
+        },
+    )
+    validate_action(
+        "proposal.image",
+        {
+            "section_id": "sec_1",
+            "prompt": "Acquerello di una biblioteca",
+            "alt": "Biblioteca",
+            "aspect_ratio": "16:9",
+        },
+    )
+
+    with pytest.raises(ToolError, match="source è obbligatorio"):
+        validate_action(
+            "proposal.diagram", {"section_id": "sec_1", "title": "X"}
+        )
+    with pytest.raises(ToolError, match="non è tra i valori ammessi"):
+        validate_action(
+            "proposal.image",
+            {
+                "section_id": "sec_1",
+                "prompt": "X",
+                "alt": "Y",
+                "aspect_ratio": "2:1",
+            },
+        )
+
+
+def test_validate_outline_args_rejects_duplicates_and_cycles():
+    validate_action(
+        "proposal.outline",
+        {
+            "sections": [
+                {"title": "Parte I"},
+                {"title": "Capitolo 1", "parent_id": "sec_1"},
+                {
+                    "title": "Capitolo 2",
+                    "section_id": "sec_2",
+                    "after_section_id": "sec_1",
+                },
+            ]
+        },
+    )
+
+    with pytest.raises(ToolError, match="compare più volte"):
+        validate_action(
+            "proposal.outline",
+            {
+                "sections": [
+                    {"title": "A", "section_id": "sec_1"},
+                    {"title": "B", "section_id": "sec_1"},
+                ]
+            },
+        )
+    with pytest.raises(ToolError, match="dopo se stessa"):
+        validate_action(
+            "proposal.outline",
+            {
+                "sections": [
+                    {
+                        "title": "A",
+                        "section_id": "sec_1",
+                        "after_section_id": "sec_1",
+                    }
+                ]
+            },
+        )
+    with pytest.raises(ToolError, match="figlia di se stessa"):
+        validate_action(
+            "proposal.outline",
+            {
+                "sections": [
+                    {"title": "A", "section_id": "sec_1", "parent_id": "sec_1"}
+                ]
+            },
+        )
+
+
+def test_tool_hints_follow_the_agent_profile():
+    illustratore = tool_hints("illustratore")
+    assert "proposal.table" in illustratore
+    assert "proposal.diagram" in illustratore
+    assert "proposal.image" in illustratore
+    assert "proposal.insert" not in illustratore
+
+    ricercatore = tool_hints("ricercatore")
+    assert "editor.context" in ricercatore
+    assert "proposal.rewrite" not in ricercatore

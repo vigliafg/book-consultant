@@ -307,6 +307,25 @@ Registro cronologico. Le voci si aggiungono **alla fine di ogni ondata**, non du
 - **Prossima ondata**: **13 — M6b, cinque personalità complete** (prompt dedicati e tool di Ricercatore, Integratore, Rifinitore, Illustratore, Editore), poi M7 chat UI e M8 export.
 - **Dopo la compattazione**: leggere `ONDATE.md`, `STATO.md`, questo handoff; poi `git status -sb`, `pytest -q`, `ruff check src tests`.
 
+## Onda 13 — Cinque personalità complete (M6b) — 2026-11-27
+
+- **Obiettivo**: completare Ricercatore, Integratore, Rifinitore, Illustratore ed Editore con prompt dedicati, tool specifici, contesto tarato e cinque scenari verificati.
+- **Fatto**:
+  - `llm/agents.py`: `AgentProfile` con etichetta, ruolo, prompt italiano, limiti di contesto e handoff suggeriti; un solo orchestrator, sei profili (assistente + cinque personalità). I prompt impongono citazioni con fonte/pagina, struttura minima, voce dell'autore, tabelle/diagrammi solo se utili, report editoriale strutturato;
+  - `llm/tools.py`: nuovi tool `proposal.table` (columns/rows/caption), `proposal.diagram` (sorgente Mermaid), `proposal.image` (richiesta di figura con prompt/alt/caption) e `proposal.outline` (crea, rinomina e sposta più sezioni); validazione semantica oltre allo schema (larghezza righe, limiti, duplicati, riferimenti coerenti); supporto `minItems`;
+  - matrice dei permessi aggiornata: Integratore con `proposal.outline`, Illustratore con tabella/diagramma/immagine, Ricercatore ancora in sola lettura, Editore con rewrite e rinomina;
+  - `llm/proposals.py`: applicazione di tabelle in Markdown + attributi strutturati, diagrammi con sorgente e stato `pending`, figure come richiesta `requested` (generazione in M9), outline con **ID temporanei** (`new_parte1`) risolti in ID reali e riferimenti tra voci; ordinamento stabile quando più azioni si inseriscono dopo la stessa ancora;
+  - `llm/context.py`: estratti del documento per l'Editore (digest di tutte le sezioni) e limiti di fonti/sessioni per personalità; `context_summary` registra le sezioni del digest;
+  - `Orchestrator`: prompt di ruolo + regole comuni + handoff + tool abilitati; le azioni di sola lettura (`editor.context`) non creano più proposte e, se miste a modifiche, vengono escluse dalla proposta.
+- **Verifica**:
+  - 35 test nuovi: profili e prompt, matrice dei permessi, validazione di tabelle/diagrammi/immagini/outline, applicazione e sostituzione, ID temporanei, ordine delle inserzioni, digest dell'Editore, filtro delle azioni di lettura;
+  - **305 test verdi**, `ruff` pulito;
+  - cinque smoke reali con `meta/muse-spark-1.3-contributor`: Ricercatore con citazione della fonte, Integratore con outline applicato (Parte I/II e capitoli), Rifinitore con riscrittura della sola selezione, Illustratore con tabella + diagramma applicati nell'ordine proposto, Editore con report strutturato e rewrite applicato.
+- **File**: `src/book_consultant/llm/agents.py`, `src/book_consultant/llm/tools.py`, `src/book_consultant/llm/proposals.py`, `src/book_consultant/llm/orchestrator.py`, `src/book_consultant/llm/context.py`, `src/book_consultant/llm/__init__.py`, `src/book_consultant/repo/blocks.py`, `tests/test_tools.py`, `tests/test_proposals.py`, `tests/test_personalities.py`.
+- **Decisioni**: i tool restano proposal-based e senza filesystem/shell; `proposal.outline` tratta un `section_id` sconosciuto come etichetta temporanea per una nuova sezione, mentre i riferimenti a genitori/ancore sconosciuti vengono rifiutati; le immagini sono solo richieste finché non arriva la generazione M9; la ricerca web resta spenta e il Ricercatore dichiara i limiti delle fonti; le azioni di sola lettura non producono proposte e non vengono eseguite in un loop separato (M9).
+- **Problemi/blocchi**: l'applicazione multi-azione non è ancora una transazione SQL unica; il rendering UI di tabella/diagramma/immagine arriva con M7/M9; `proposal.insert` può ancora creare un blocco `table` grezzo, ma i tool strutturati sono la via preferita; `~/openr.txt` resta `644 root:root`.
+- **Prossimo passo**: Onda 14 — M7, chat UI con streaming, selettore agente, card proposta, dialoghi e sessioni.
+
 ## Handoff ciclo 5 — dopo l'onda 15 — _vuoto_
 
 ## Handoff ciclo 6 — dopo l'onda 18 — _vuoto_

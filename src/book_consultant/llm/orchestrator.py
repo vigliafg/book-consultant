@@ -15,6 +15,13 @@ from typing import Any
 from ..brain import Brain, block_hash
 from ..models import Message, Session
 from ..repo import ValidationError
+from .agents import (
+    AGENT_BRIEFS,
+    AGENT_LABELS,
+    AGENT_PROFILES,
+    DEFAULT_AGENT,
+    HANDOFF_INSTRUCTIONS,
+)
 from .client import ChatMessage, LLMGateway, Usage
 from .context import (
     DEFAULT_TOKEN_BUDGET,
@@ -30,44 +37,10 @@ from .protocol import (
     parse_response,
     repair_message,
 )
-from .tools import check_permissions, tool_hints, validate_agent
+from .tools import TOOLS, check_permissions, tool_hints, validate_agent
 
-DEFAULT_AGENT = "assistente"
 HISTORY_LIMIT = 10
 HISTORY_MESSAGE_CHARS = 4000
-
-AGENT_LABELS = {
-    "assistente": "Assistente editoriale",
-    "ricercatore": "Ricercatore",
-    "integratore": "Integratore",
-    "rifinitore": "Rifinitore",
-    "illustratore": "Illustratore",
-    "editore": "Editore",
-}
-
-AGENT_BRIEFS = {
-    "assistente": "Aiuti l'autore a migliorare il documento, una richiesta alla volta.",
-    "ricercatore": (
-        "Cerchi e verifichi fonti. Ogni fatto estratto porta titolo e, se "
-        "disponibile, URL o pagina. Se una fonte manca, lo dichiari."
-    ),
-    "integratore": (
-        "Lavori sulla struttura: sezioni, ordine, passaggi mancanti e "
-        "coerenza dell'indice."
-    ),
-    "rifinitore": (
-        "Semplifichi, accorci o espandi la prosa senza cambiare il senso, "
-        "mantenendo la voce dell'autore."
-    ),
-    "illustratore": (
-        "Proponi tabelle, figure e diagrammi solo quando chiariscono il "
-        "testo; descrivi cosa mostra la figura."
-    ),
-    "editore": (
-        "Controlli la coerenza globale: terminologia, tono, ripetizioni, "
-        "transizioni e coerenza con l'indice."
-    ),
-}
 
 PROTOCOL_INSTRUCTIONS = """\
 Rispondi sempre e solo con un oggetto JSON conforme allo schema:
@@ -77,6 +50,8 @@ Rispondi sempre e solo con un oggetto JSON conforme allo schema:
 - "done": true quando la risposta è completa.
 
 Non aggiungere testo fuori dal JSON. Non inventare citazioni o fonti.
+Il contesto necessario è già dentro <contesto>: non chiedere editor.context
+per ottenere il documento, e se ti serve un dettaglio dichiara cosa manca.
 Quando proponi una modifica, indica nel args_json il target esatto
 (block_id oppure section_id) e, se lo conosci, expected_hash e
 base_revision. Non eseguire modifiche: proponile soltanto.
@@ -167,6 +142,7 @@ class Orchestrator:
     ) -> Turn:
         session = self.repos.sessions.require(session_id)
         chosen = validate_agent(agent or session.last_agent or DEFAULT_AGENT)
+        profile = AGENT_PROFILES[chosen]
         document_id = self._document_id(session.project_id, editor_context)
         context = build_agent_context(
             self.brain,
@@ -175,6 +151,9 @@ class Orchestrator:
             editor_context=editor_context,
             query=query,
             token_budget=token_budget or self.token_budget,
+            source_limit=profile.source_limit,
+            session_limit=profile.session_limit,
+            document_digest=profile.document_digest,
         )
         rendered = context.pop("_rendered", "")
 
@@ -239,11 +218,17 @@ class Orchestrator:
                     done=response.done,
                 )
             elif response.actions:
-                proposal = self._proposal(
-                    response.actions,
-                    context,
-                    document_id,
+                mutating_actions = tuple(
+                    action
+                    for action in response.actions
+                    if TOOLS[action.tool].mutating
                 )
+                if mutating_actions:
+                    proposal = self._proposal(
+                        mutating_actions,
+                        context,
+                        document_id,
+                    )
 
         meta = {
             "agent": chosen,
@@ -313,16 +298,24 @@ class Orchestrator:
         return messages
 
     def _system_prompt(self, agent: str, rendered: str) -> str:
-        label = AGENT_LABELS.get(agent, agent)
-        brief = AGENT_BRIEFS.get(agent, AGENT_BRIEFS[DEFAULT_AGENT])
-        return (
-            f"Sei {label} dentro Book Consultant, un assistente alla "
-            "costruzione di libri e documenti.\n"
-            f"{brief}\n\n"
-            f"{PROTOCOL_INSTRUCTIONS}\n"
-            f"{tool_hints(agent)}\n"
-            f"Contesto corrente:\n{rendered}"
+        profile = AGENT_PROFILES.get(agent, AGENT_PROFILES[DEFAULT_AGENT])
+        handoff = ", ".join(
+            AGENT_LABELS[name]
+            for name in profile.handoff
+            if name in AGENT_LABELS
         )
+        lines = [
+            f"Sei {profile.label} dentro Book Consultant, un assistente alla "
+            "costruzione di libri e documenti.",
+            profile.prompt,
+            HANDOFF_INSTRUCTIONS,
+        ]
+        if handoff:
+            lines.append(f"Passaggi suggeriti: {handoff}.")
+        lines.append(PROTOCOL_INSTRUCTIONS)
+        lines.append(tool_hints(agent))
+        lines.append(f"Contesto corrente:\n{rendered}")
+        return "\n\n".join(lines)
 
     # --- proposte -------------------------------------------------------
 
@@ -349,8 +342,10 @@ class Orchestrator:
             reasons.append("La revisione del documento è cambiata.")
 
         for action in actions:
-            block_id = action.args.get("block_id")
-            if isinstance(block_id, str) and block_id:
+            for key in ("block_id", "replace_block_id"):
+                block_id = action.args.get(key)
+                if not (isinstance(block_id, str) and block_id):
+                    continue
                 block = self.repos.blocks.get(block_id)
                 if block is None or block.document_id != document_id:
                     stale = True
@@ -364,6 +359,43 @@ class Orchestrator:
                 ):
                     stale = True
                     reasons.append(f"Il blocco {block_id} è cambiato.")
+            if action.tool == "proposal.outline":
+                items = [
+                    item
+                    for item in action.args.get("sections") or []
+                    if isinstance(item, dict)
+                ]
+                temp_ids = {
+                    str(item["section_id"])
+                    for item in items
+                    if isinstance(item.get("section_id"), str)
+                    and item["section_id"]
+                    and self.repos.sections.get(item["section_id"]) is None
+                }
+                for item in items:
+                    for key in (
+                        "section_id",
+                        "parent_id",
+                        "after_section_id",
+                    ):
+                        section_id = item.get(key)
+                        if not (
+                            isinstance(section_id, str) and section_id
+                        ):
+                            continue
+                        section = self.repos.sections.get(section_id)
+                        if section is None:
+                            if section_id in temp_ids:
+                                continue
+                            stale = True
+                            reasons.append(
+                                f"La sezione {section_id} non esiste più."
+                            )
+                        elif section.document_id != document_id:
+                            stale = True
+                            reasons.append(
+                                f"La sezione {section_id} non esiste più."
+                            )
             section_id = action.args.get("section_id")
             if isinstance(section_id, str) and section_id:
                 section = self.repos.sections.get(section_id)
@@ -385,6 +417,12 @@ class Orchestrator:
         context: dict[str, Any],
         document_id: str,
     ) -> dict[str, Any]:
+        if action.tool == "proposal.outline":
+            return {
+                "kind": "outline",
+                "id": document_id,
+                "document_id": document_id,
+            }
         block_id = action.args.get("block_id")
         if isinstance(block_id, str) and block_id:
             return {

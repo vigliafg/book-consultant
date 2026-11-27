@@ -5,11 +5,12 @@
 ## Ora
 
 - **Fase**: implementazione, ciclo 5.
-- **Ultima ondata completata**: 12 (M6a, agenti base, tool e proposte).
-- **Prossima ondata**: **13 — M6b, cinque personalità complete**.
+- **Ultima ondata completata**: 13 (M6b, cinque personalità complete).
+- **Prossima ondata**: **14 — M7, chat UI con streaming, selettore agente, card proposta, dialoghi e sessioni**.
 - **Repository**: `https://github.com/vigliafg/book-consultant`, branch `main`.
-- **Codice applicativo**: shell Flet, database SQLite, repository tipizzati, versioning live, Second Brain, editor completo (indice, segnalibri, focus, contesto, chip), import di PDF/DOCX/HTML/MD/TXT con fonti, gateway OpenRouter, orchestrator con sessioni/protocollo/budget e agenti proposal-based con tool, permessi, applicazione e rifiuto.
+- **Codice applicativo**: shell Flet, database SQLite, repository tipizzati, versioning live, Second Brain, editor completo (indice, segnalibri, focus, contesto, chip), import di PDF/DOCX/HTML/MD/TXT con fonti, gateway OpenRouter, orchestrator con sessioni/protocollo/budget, cinque personalità con prompt e tool dedicati, tabelle/diagrammi/richieste immagine, outline e applicazione/rifiuto delle proposte.
 - **Report**: [`docs/plans/spike-report.md`](../plans/spike-report.md) — esito GO con sei vincoli.
+- **Ciclo 5**: in corso (onde 13–15).
 - **Ciclo 4**: chiuso, handoff in [`DIARIO.md`](DIARIO.md).
 - **Report**: [`docs/plans/spike-report.md`](../plans/spike-report.md) — esito GO con sei vincoli.
 - **Ciclo 3**: chiuso, handoff in [`DIARIO.md`](DIARIO.md).
@@ -55,6 +56,9 @@
 - Orchestrator unico punto di conversazione: sessioni e messaggi tipizzati, history limitata, contesto a priorità con budget, schema strict, un solo repair e fallback testuale senza azioni. Le proposte portano target, `base_revision_id` e `expected_hash`, con controllo di obsolescenza; non vengono eseguite in M5b.
 - Agenti proposal-based: tool registry con schemi strict e matrice di permessi; i tool non permessi vengono filtrati alla creazione e bloccati di nuovo all'applicazione. Nessun accesso a filesystem o shell.
 - Proposte senza tabella dedicata: stato `pending|applied|rejected` in `messages.meta_json`; l'applicazione verifica tutte le precondizioni, esegue i tool, crea un checkpoint e reindicizza; il rifiuto non tocca il documento.
+- Cinque personalità complete: `llm/agents.py` contiene ruolo, prompt italiano, limiti di contesto e handoff; un solo orchestrator cambia prompt e tool. Le azioni di sola lettura (`editor.context`) non creano proposte e vengono escluse da quelle miste.
+- Tool avanzati proposal-based: `proposal.table` (dati strutturati + Markdown), `proposal.diagram` (sorgente Mermaid), `proposal.image` (richiesta di figura, generazione in M9), `proposal.outline` (crea/rinomina/sposta sezioni). Gli ID temporanei di `proposal.outline` vengono risolti in ID reali; i riferimenti sconosciuti sono rifiutati. L'ordine delle inserzioni dopo la stessa ancora è stabile.
+- Contesto per personalità: limiti di fonti/sessioni e, per l'Editore, un estratto di tutte le sezioni entro il budget; il materiale resta delimitato e non fidato.
 
 ### Risultati del ciclo 1
 
@@ -130,6 +134,14 @@
 - 32 test nuovi; **270 test verdi**; `ruff` pulito.
 - Smoke reale: proposta dell'Editore applicata, testo sostituito, revisioni 2 → 3, stato `applied`.
 
+### Risultati dell'onda 13 (cinque personalità)
+
+- Profili dedicati con prompt, contesto e handoff; matrice dei permessi estesa a outline, tabelle, diagrammi e richieste immagine.
+- Applicazione di tabelle Markdown, diagrammi Mermaid, richieste figura e outline con ID temporanei; ordinamento stabile delle inserzioni correlate.
+- Digest del documento per l'Editore; azioni di sola lettura filtrate dalle proposte.
+- 35 test nuovi; **305 test verdi**; `ruff` pulito.
+- Cinque smoke reali: citazioni del Ricercatore, outline dell'Integratore, selezione del Rifinitore, tabella+diagramma dell'Illustratore, report+rewrite dell'Editore.
+
 ### Da M0 (vincolanti)
 
 - Solo sezioni espanse renderizzate; al massimo ~100 blocchi vivi per sezione.
@@ -153,6 +165,10 @@
 | Variabilità del modello sul protocollo JSON | mitigato | Schema strict, un repair, fallback testuale; smoke M5b con azione e hash corretti |
 | Proposta applicata su testo cambiato | mitigato | `expected_hash` + `base_revision`; la proposta è marcata obsoleta prima di M6 |
 | Applicazione multi-azione non atomica | noto | Tutte le precondizioni sono verificate prima; valutare una transazione unica in M6b/M10 |
+| Immagini richieste ma non ancora generate | noto | `proposal.image` salva prompt/alt/caption con stato `requested`; generazione in M9 |
+| Azioni di lettura non eseguite in un loop | noto | `editor.context` viene filtrato e il contesto utile è già nel prompt; loop di tool in M9 |
+| `proposal.outline` tratta un ID sconosciuto come nuova sezione | noto | Gli ID temporanei sono risolti; genitori/ancore sconosciuti sono rifiutati; la proposta va approvata |
+| Tabella, diagramma e figura non hanno ancora un rendering dedicato | noto | I dati sono persistiti; rendering in M7/M9 |
 | Heading PDF inaffidabili | mitigato | `pdfplumber` con dimensione/grassetto in M4; fallback testo piatto + Integratore |
 | Import senza OCR | noto | PDF scansionati marcati `needs_ocr`, nessun OCR in v1 |
 | Import senza immagini | noto | DOCX/HTML: solo testo in M4; immagini estratte in M9 |

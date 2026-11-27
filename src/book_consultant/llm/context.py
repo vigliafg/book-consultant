@@ -17,6 +17,8 @@ if TYPE_CHECKING:  # pragma: no cover - solo per i type checker
 DEFAULT_TOKEN_BUDGET = 6000
 ACTIVE_BLOCK_CHARS = 8000
 SELECTED_BLOCK_CHARS = 4000
+DIGEST_SECTION_CHARS = 1500
+MAX_DIGEST_SECTIONS = 60
 MAX_OUTLINE_ENTRIES = 300
 
 
@@ -40,6 +42,7 @@ def build_agent_context(
     token_budget: int = DEFAULT_TOKEN_BUDGET,
     source_limit: int = 3,
     session_limit: int = 3,
+    document_digest: bool = False,
 ) -> dict[str, Any]:
     """Costruisce il contesto entro ``token_budget``, tagliando per priorità."""
     editor = dict(editor_context or {})
@@ -96,6 +99,7 @@ def build_agent_context(
         "document": {"id": document.id, "title": document.title},
         "revision_id": editor.get("revision_id"),
         "outline": outline,
+        "digest": _document_digest(brain, document_id) if document_digest else [],
         "active_block": active,
         "blocks": selected,
         "sections": sections,
@@ -113,6 +117,15 @@ def build_agent_context(
             context["sources"].pop()
         elif context["blocks"]:
             context["blocks"].pop()
+        elif context["digest"]:
+            if len(context["digest"]) > 1:
+                context["digest"].pop()
+            else:
+                entry = dict(context["digest"][0])
+                entry["text"] = entry["text"][
+                    : max(200, len(entry["text"]) // 2)
+                ]
+                context["digest"] = [entry]
         elif len(context["outline"]) > 20:
             context["outline"] = context["outline"][
                 : max(20, len(context["outline"]) // 2)
@@ -186,6 +199,13 @@ def render_context(context: dict[str, Any]) -> str:
             indent = "  " * min(int(entry.get("depth", 0)), 6)
             lines.append(f"{indent}- {entry['title']} ({entry['id']})")
 
+    digest = context.get("digest") or []
+    if digest:
+        lines.append("Documento (estratto per l'analisi globale):")
+        for entry in digest:
+            lines.append(f"## {entry['title']} ({entry['id']})")
+            lines.append(entry.get("text", ""))
+
     sources = context.get("sources") or []
     if sources:
         lines.append("Fonti del progetto:")
@@ -224,8 +244,33 @@ def context_summary(context: dict[str, Any]) -> dict[str, Any]:
         "active_block_id": (context.get("active_block") or {}).get("id"),
         "block_ids": [block["id"] for block in context.get("blocks") or []],
         "section_ids": [item["id"] for item in context.get("sections") or []],
+        "digest_section_ids": [
+            item["id"] for item in context.get("digest") or []
+        ],
         "source_ids": [item.get("ref_id") for item in context.get("sources") or []],
     }
+
+
+def _document_digest(brain: Brain, document_id: str) -> list[dict[str, str]]:
+    """Estratto compatto di tutte le sezioni, per l'analisi globale."""
+    result: list[dict[str, str]] = []
+    for section in brain.repos.sections.list_for_document(document_id):
+        blocks = brain.repos.blocks.list_for_section(section.id)
+        text = "\n\n".join(
+            block.text.strip() for block in blocks if block.text.strip()
+        )
+        if not text:
+            continue
+        result.append(
+            {
+                "id": section.id,
+                "title": section.title,
+                "text": text[:DIGEST_SECTION_CHARS],
+            }
+        )
+        if len(result) >= MAX_DIGEST_SECTIONS:
+            break
+    return result
 
 
 def _block(value: Any) -> dict[str, Any] | None:

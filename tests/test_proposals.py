@@ -315,3 +315,478 @@ def test_unknown_tool_is_blocked(tmp_path):
             apply_proposal(state, message.id)
     finally:
         conn.close()
+
+
+def test_apply_table_builds_markdown_and_attrs(tmp_path):
+    conn, state, section, block = _fixture(tmp_path)
+    try:
+        message = _message(
+            state,
+            [
+                _action(
+                    "proposal.table",
+                    section_id=section.id,
+                    after_block_id=block.id,
+                    columns=["Voce", "Valore"],
+                    rows=[["Alfa", "1"], ["Beta", "2"]],
+                    caption="Misure",
+                )
+            ],
+            agent="illustratore",
+        )
+
+        result = apply_proposal(state, message.id)
+
+        table = state.repos.blocks.require(result.changed_block_ids[0])
+        assert table.type == "table"
+        assert table.section_id == section.id
+        assert table.attrs["columns"] == ["Voce", "Valore"]
+        assert table.attrs["rows"] == [["Alfa", "1"], ["Beta", "2"]]
+        assert table.attrs["caption"] == "Misure"
+        assert table.text == (
+            "| Voce | Valore |\n"
+            "| --- | --- |\n"
+            "| Alfa | 1 |\n"
+            "| Beta | 2 |"
+        )
+        ordered = state.repos.blocks.list_for_section(section.id)
+        assert [item.id for item in ordered] == [block.id, table.id]
+        assert result.revision is not None
+        assert proposal_status(result.message) == "applied"
+    finally:
+        conn.close()
+
+
+def test_apply_table_can_replace_an_existing_block(tmp_path):
+    conn, state, section, block = _fixture(tmp_path)
+    try:
+        message = _message(
+            state,
+            [
+                _action(
+                    "proposal.table",
+                    section_id=section.id,
+                    replace_block_id=block.id,
+                    columns=["A"],
+                    rows=[["1"]],
+                )
+            ],
+            agent="illustratore",
+        )
+
+        result = apply_proposal(state, message.id)
+
+        assert result.changed_block_ids == (block.id,)
+        updated = state.repos.blocks.require(block.id)
+        assert updated.type == "table"
+        assert updated.text.startswith("| A |")
+        assert state.repos.blocks.count_for_section(section.id) == 1
+    finally:
+        conn.close()
+
+
+def test_apply_diagram_keeps_mermaid_source(tmp_path):
+    conn, state, section, _block = _fixture(tmp_path)
+    try:
+        source = "flowchart LR\n  A[Testo] --> B[Revisione]"
+        message = _message(
+            state,
+            [
+                _action(
+                    "proposal.diagram",
+                    section_id=section.id,
+                    title="Flusso di revisione",
+                    source=source,
+                    caption="Dal testo alla revisione",
+                )
+            ],
+            agent="illustratore",
+        )
+
+        result = apply_proposal(state, message.id)
+
+        diagram = state.repos.blocks.require(result.changed_block_ids[0])
+        assert diagram.type == "diagram"
+        assert diagram.text == source
+        assert diagram.attrs == {
+            "engine": "mermaid",
+            "title": "Flusso di revisione",
+            "caption": "Dal testo alla revisione",
+            "render_status": "pending",
+        }
+    finally:
+        conn.close()
+
+
+def test_apply_image_registers_a_request(tmp_path):
+    conn, state, section, _block = _fixture(tmp_path)
+    try:
+        message = _message(
+            state,
+            [
+                _action(
+                    "proposal.image",
+                    section_id=section.id,
+                    prompt="Acquerello di una biblioteca al tramonto",
+                    alt="Biblioteca illuminata dal tramonto",
+                    caption="La biblioteca",
+                    aspect_ratio="16:9",
+                )
+            ],
+            agent="illustratore",
+        )
+
+        result = apply_proposal(state, message.id)
+
+        image = state.repos.blocks.require(result.changed_block_ids[0])
+        assert image.type == "image"
+        assert image.text == "Biblioteca illuminata dal tramonto"
+        assert image.attrs["role"] == "figure"
+        assert image.attrs["status"] == "requested"
+        assert image.attrs["aspect_ratio"] == "16:9"
+        assert "biblioteca" in image.attrs["prompt"]
+    finally:
+        conn.close()
+
+
+def test_apply_outline_creates_renames_and_moves_sections(tmp_path):
+    conn, state, section, _block = _fixture(tmp_path)
+    try:
+        document = state.document
+        assert document is not None
+        second = state.repos.sections.create(document.id, "Seconda")
+        message = _message(
+            state,
+            [
+                _action(
+                    "proposal.outline",
+                    sections=[
+                        {
+                            "section_id": section.id,
+                            "title": "Parte I",
+                        },
+                        {
+                            "title": "Capitolo 1.1",
+                            "parent_id": section.id,
+                        },
+                        {
+                            "section_id": second.id,
+                            "title": "Parte II",
+                            "after_section_id": section.id,
+                        },
+                    ],
+                )
+            ],
+            agent="integratore",
+        )
+
+        result = apply_proposal(state, message.id)
+
+        roots = state.repos.sections.children(document.id, None)
+        assert [item.title for item in roots] == ["Parte I", "Parte II"]
+        assert [item.id for item in roots] == [section.id, second.id]
+        children = state.repos.sections.children(document.id, section.id)
+        assert [item.title for item in children] == ["Capitolo 1.1"]
+        assert len(result.changed_section_ids) == 3
+        assert result.changed_block_ids == ()
+        assert result.revision is not None
+    finally:
+        conn.close()
+
+
+def test_outline_supports_temporary_ids_for_new_sections(tmp_path):
+    conn, state, section, _block = _fixture(tmp_path)
+    try:
+        document = state.document
+        assert document is not None
+        message = _message(
+            state,
+            [
+                _action(
+                    "proposal.outline",
+                    sections=[
+                        {"section_id": "new_parte1", "title": "Parte I"},
+                        {
+                            "section_id": "new_cap1",
+                            "title": "Capitolo 1",
+                            "parent_id": "new_parte1",
+                        },
+                        {
+                            "section_id": section.id,
+                            "title": "Capitolo 2",
+                            "parent_id": "new_parte1",
+                            "after_section_id": "new_cap1",
+                        },
+                        {"section_id": "new_parte2", "title": "Parte II"},
+                    ],
+                )
+            ],
+            agent="integratore",
+        )
+
+        result = apply_proposal(state, message.id)
+
+        roots = state.repos.sections.children(document.id, None)
+        assert [item.title for item in roots] == ["Parte I", "Parte II"]
+        children = state.repos.sections.children(document.id, roots[0].id)
+        assert [item.title for item in children] == [
+            "Capitolo 1",
+            "Capitolo 2",
+        ]
+        assert children[1].id == section.id
+        assert len(result.changed_section_ids) == 4
+    finally:
+        conn.close()
+
+
+def test_outline_orders_existing_sections_moved_into_a_new_parent(tmp_path):
+    conn, state, section, _block = _fixture(tmp_path)
+    try:
+        document = state.document
+        assert document is not None
+        second = state.repos.sections.create(document.id, "Metodo")
+        message = _message(
+            state,
+            [
+                _action(
+                    "proposal.outline",
+                    sections=[
+                        {"section_id": "new_parte1", "title": "Parte I"},
+                        {
+                            "section_id": section.id,
+                            "title": "Introduzione",
+                            "parent_id": "new_parte1",
+                        },
+                        {
+                            "section_id": second.id,
+                            "title": "Metodo",
+                            "parent_id": "new_parte1",
+                            "after_section_id": section.id,
+                        },
+                    ],
+                )
+            ],
+            agent="integratore",
+        )
+
+        apply_proposal(state, message.id)
+
+        roots = state.repos.sections.children(document.id, None)
+        assert [item.title for item in roots] == ["Parte I"]
+        children = state.repos.sections.children(document.id, roots[0].id)
+        assert [item.title for item in children] == ["Introduzione", "Metodo"]
+        assert [item.id for item in children] == [section.id, second.id]
+    finally:
+        conn.close()
+
+
+def test_outline_rejects_an_unknown_parent(tmp_path):
+    conn, state, _section, _block = _fixture(tmp_path)
+    try:
+        message = _message(
+            state,
+            [
+                _action(
+                    "proposal.outline",
+                    sections=[
+                        {
+                            "title": "Capitolo orfano",
+                            "parent_id": "sec_inesistente",
+                        }
+                    ],
+                )
+            ],
+            agent="integratore",
+        )
+
+        with pytest.raises(ToolError, match="parent_id sconosciuto"):
+            apply_proposal(state, message.id)
+    finally:
+        conn.close()
+
+
+def test_outline_rejects_a_cycle_before_touching_anything(tmp_path):
+    conn, state, section, _block = _fixture(tmp_path)
+    try:
+        document = state.document
+        assert document is not None
+        child = state.repos.sections.create(document.id, "Figlia", section.id)
+        message = _message(
+            state,
+            [
+                _action(
+                    "proposal.outline",
+                    sections=[
+                        {
+                            "section_id": section.id,
+                            "title": "Parte I",
+                            "parent_id": child.id,
+                        }
+                    ],
+                )
+            ],
+            agent="integratore",
+        )
+
+        with pytest.raises(ToolError, match="discendenza"):
+            apply_proposal(state, message.id)
+
+        assert state.repos.sections.require(section.id).title == "Capitolo 1"
+        assert state.repos.sections.require(section.id).parent_id is None
+        assert state.repos.sections.require(child.id).parent_id == section.id
+        assert proposal_status(
+            state.repos.sessions.require_message(message.id)
+        ) == "pending"
+    finally:
+        conn.close()
+
+
+def test_media_replace_with_stale_hash_is_blocked(tmp_path):
+    conn, state, section, block = _fixture(tmp_path)
+    try:
+        message = _message(
+            state,
+            [
+                _action(
+                    "proposal.table",
+                    section_id=section.id,
+                    replace_block_id=block.id,
+                    expected_hash="hash-vecchio",
+                    columns=["A"],
+                    rows=[["1"]],
+                )
+            ],
+            agent="illustratore",
+        )
+
+        with pytest.raises(Conflict):
+            apply_proposal(state, message.id)
+
+        unchanged = state.repos.blocks.require(block.id)
+        assert unchanged.type == "paragraph"
+        assert unchanged.text == "Testo originale"
+    finally:
+        conn.close()
+
+
+def test_media_after_block_must_belong_to_the_section(tmp_path):
+    conn, state, section, _block = _fixture(tmp_path)
+    try:
+        document = state.document
+        assert document is not None
+        other = state.repos.sections.create(document.id, "Altra")
+        other_block = state.repos.blocks.create(
+            document.id, other.id, "paragraph", "Altro"
+        )
+        message = _message(
+            state,
+            [
+                _action(
+                    "proposal.table",
+                    section_id=section.id,
+                    after_block_id=other_block.id,
+                    columns=["A"],
+                    rows=[["1"]],
+                )
+            ],
+            agent="illustratore",
+        )
+
+        with pytest.raises(ToolError, match="stessa sezione"):
+            apply_proposal(state, message.id)
+    finally:
+        conn.close()
+
+
+def test_malformed_table_rows_are_rejected(tmp_path):
+    conn, state, section, _block = _fixture(tmp_path)
+    try:
+        message = _message(
+            state,
+            [
+                _action(
+                    "proposal.table",
+                    section_id=section.id,
+                    columns=["A", "B"],
+                    rows=[["una sola"]],
+                )
+            ],
+            agent="illustratore",
+        )
+
+        with pytest.raises(ToolError, match="2 celle"):
+            apply_proposal(state, message.id)
+
+        assert state.repos.blocks.count_for_section(section.id) == 1
+    finally:
+        conn.close()
+
+
+def test_multiple_inserts_after_the_same_anchor_keep_action_order(tmp_path):
+    conn, state, section, block = _fixture(tmp_path)
+    try:
+        message = _message(
+            state,
+            [
+                _action(
+                    "proposal.insert",
+                    section_id=section.id,
+                    after_block_id=block.id,
+                    text="Primo inserito",
+                ),
+                _action(
+                    "proposal.insert",
+                    section_id=section.id,
+                    after_block_id=block.id,
+                    text="Secondo inserito",
+                ),
+            ],
+            agent="integratore",
+        )
+
+        apply_proposal(state, message.id)
+
+        blocks = state.repos.blocks.list_for_section(section.id)
+        assert [item.text for item in blocks] == [
+            "Testo originale",
+            "Primo inserito",
+            "Secondo inserito",
+        ]
+    finally:
+        conn.close()
+
+
+def test_table_and_diagram_after_the_same_anchor_keep_action_order(tmp_path):
+    conn, state, section, block = _fixture(tmp_path)
+    try:
+        message = _message(
+            state,
+            [
+                _action(
+                    "proposal.table",
+                    section_id=section.id,
+                    after_block_id=block.id,
+                    columns=["A"],
+                    rows=[["1"]],
+                ),
+                _action(
+                    "proposal.diagram",
+                    section_id=section.id,
+                    after_block_id=block.id,
+                    title="Flusso",
+                    source="flowchart LR\nA --> B",
+                ),
+            ],
+            agent="illustratore",
+        )
+
+        apply_proposal(state, message.id)
+
+        blocks = state.repos.blocks.list_for_section(section.id)
+        assert [item.type for item in blocks] == [
+            "paragraph",
+            "table",
+            "diagram",
+        ]
+    finally:
+        conn.close()

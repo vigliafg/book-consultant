@@ -1,5 +1,13 @@
 """Gateway LLM e orchestrator dell'applicazione (OpenRouter come default)."""
 
+from .agents import (
+    AGENT_BRIEFS,
+    AGENT_LABELS,
+    AGENT_PROFILES,
+    AGENTS,
+    DEFAULT_AGENT,
+    AgentProfile,
+)
 from .client import (
     DEFAULT_MAX_TOKENS,
     ChatMessage,
@@ -29,9 +37,6 @@ from .errors import (
     RateLimitError,
 )
 from .orchestrator import (
-    AGENT_BRIEFS,
-    AGENT_LABELS,
-    DEFAULT_AGENT,
     Orchestrator,
     Proposal,
     Turn,
@@ -55,7 +60,6 @@ from .protocol import (
     repair_message,
 )
 from .tools import (
-    AGENTS,
     PERMISSIONS,
     TOOLS,
     ToolError,
@@ -72,6 +76,7 @@ __all__ = [
     "AGENTS",
     "AGENT_BRIEFS",
     "AGENT_LABELS",
+    "AGENT_PROFILES",
     "DEFAULT_AGENT",
     "DEFAULT_MAX_TOKENS",
     "DEFAULT_TOKEN_BUDGET",
@@ -80,6 +85,7 @@ __all__ = [
     "TOOLS",
     "AccessDeniedError",
     "Action",
+    "AgentProfile",
     "AgentResponse",
     "ApplyResult",
     "AuthenticationError",
