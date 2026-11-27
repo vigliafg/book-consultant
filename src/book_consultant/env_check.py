@@ -54,7 +54,11 @@ def _sqlite() -> Check:
 def _key() -> Check:
     source = key_source()
     if source == "none":
-        return Check("openrouter-key", "warn", "assente: impostare OPENROUTER_API_KEY, ~/openr.txt o keyring")
+        return Check(
+            "openrouter-key",
+            "warn",
+            "assente: impostare OPENROUTER_API_KEY, ~/openr.txt o keyring",
+        )
     detail = f"origine: {source}"
     path = key_file_path()
     if source == "file" and path.exists():

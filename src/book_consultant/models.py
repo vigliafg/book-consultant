@@ -1,0 +1,112 @@
+"""Modelli tipizzati delle entità persistenti."""
+
+from __future__ import annotations
+
+import json
+import sqlite3
+from dataclasses import dataclass, field
+from typing import Any
+
+
+def _json_dict(value: str | None) -> dict[str, Any]:
+    if not value:
+        return {}
+    try:
+        parsed = json.loads(value)
+    except json.JSONDecodeError:
+        return {}
+    return parsed if isinstance(parsed, dict) else {}
+
+
+@dataclass(frozen=True)
+class Project:
+    id: str
+    name: str
+    author: str
+    created_at: str
+    updated_at: str
+    settings: dict[str, Any] = field(default_factory=dict)
+
+    @classmethod
+    def from_row(cls, row: sqlite3.Row) -> Project:
+        return cls(
+            id=row["id"],
+            name=row["name"],
+            author=row["author"],
+            created_at=row["created_at"],
+            updated_at=row["updated_at"],
+            settings=_json_dict(row["settings_json"]),
+        )
+
+
+@dataclass(frozen=True)
+class Document:
+    id: str
+    project_id: str
+    title: str
+    rev_counter: int
+    metadata: dict[str, Any] = field(default_factory=dict)
+
+    @classmethod
+    def from_row(cls, row: sqlite3.Row) -> Document:
+        return cls(
+            id=row["id"],
+            project_id=row["project_id"],
+            title=row["title"],
+            rev_counter=row["rev_counter"],
+            metadata=_json_dict(row["metadata_json"]),
+        )
+
+
+@dataclass(frozen=True)
+class Section:
+    id: str
+    document_id: str
+    parent_id: str | None
+    order_index: int
+    title: str
+    collapsed: bool
+    bookmarked: bool
+    deleted: bool
+    updated_at: str
+
+    @classmethod
+    def from_row(cls, row: sqlite3.Row) -> Section:
+        return cls(
+            id=row["id"],
+            document_id=row["document_id"],
+            parent_id=row["parent_id"],
+            order_index=row["order_index"],
+            title=row["title"],
+            collapsed=bool(row["collapsed"]),
+            bookmarked=bool(row["bookmarked"]),
+            deleted=bool(row["deleted"]),
+            updated_at=row["updated_at"],
+        )
+
+
+@dataclass(frozen=True)
+class Block:
+    id: str
+    document_id: str
+    section_id: str
+    order_index: int
+    type: str
+    text: str
+    attrs: dict[str, Any] = field(default_factory=dict)
+    deleted: bool = False
+    updated_at: str = ""
+
+    @classmethod
+    def from_row(cls, row: sqlite3.Row) -> Block:
+        return cls(
+            id=row["id"],
+            document_id=row["document_id"],
+            section_id=row["section_id"],
+            order_index=row["order_index"],
+            type=row["type"],
+            text=row["text"],
+            attrs=_json_dict(row["attrs_json"]),
+            deleted=bool(row["deleted"]),
+            updated_at=row["updated_at"],
+        )

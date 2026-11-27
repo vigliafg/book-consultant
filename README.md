@@ -2,7 +2,7 @@
 
 Assistente desktop alla costruzione di documenti e libri: editor a sezioni collassabili, chat con cinque personalità AI, Second Brain sempre consultabile, versioning live, anteprima ed export.
 
-**Stato: M1 — fondamenta.** La shell Flet si apre, il database SQLite viene creato, l'ambiente è verificabile. Editor, chat ed export arrivano nelle ondate successive.
+**Stato: M2a — modello dati.** Shell Flet, database SQLite e repository tipizzati funzionano. Versioning, editor, chat ed export arrivano nelle ondate successive.
 
 ## Documenti
 

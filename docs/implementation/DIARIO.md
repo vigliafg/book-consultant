@@ -77,7 +77,35 @@ Registro cronologico. Le voci si aggiungono **alla fine di ogni ondata**, non du
 - **Problemi/blocchi**: la barra del titolo della finestra resta chiara (chrome di sistema, non tema Flet); `python -m book_consultant` ignora gli argomenti e apre la UI; `mmdc` ancora assente.
 - **Prossimo passo**: Onda 3 — M2a, modello dati tipizzato, repository e test CRUD.
 
-## Handoff ciclo 1 — dopo l'onda 3 — _vuoto_
+## Onda 3 — Modello dati e repository (M2a) — 2026-11-27
+
+- **Obiettivo**: modello tipizzato e repository CRUD sopra lo schema SQLite, con test.
+- **Fatto**:
+  - `models.py`: `Project`, `Document`, `Section`, `Block` con deserializzazione da riga e JSON tipizzato;
+  - `repo/`: `ProjectRepository`, `DocumentRepository`, `SectionRepository`, `BlockRepository`, contenitore `Repositories`;
+  - ID prefissati (`prj_`, `doc_`, `sec_`, `blk_`), errori `NotFound`/`ValidationError`, operazioni transazionali;
+  - ordinamento automatico di sezioni e blocchi, riordino dopo cancellazione, spostamento tra padre/sezione con normalizzazione degli indici;
+  - soft delete ricorsivo delle sezioni (figli e blocchi) e riordino dei fratelli;
+  - protezione dai cicli: una sezione non può essere spostata dentro la propria discendenza;
+  - validazioni: nome progetto e titolo documento obbligatori, tipi di blocco ammessi, coerenza documento/sezione.
+- **File**: `src/book_consultant/models.py`, `src/book_consultant/repo/*`, `tests/test_repo.py`, `AGENTS.md`.
+- **Test**: `pytest -q` → 70 verdi; `ruff check src tests` pulito.
+- **Decisioni**: repository come unico accesso al DB (la UI non scrive SQL); ritornano modelli immutabili; le cancellazioni sono logiche; gli indici di ordinamento sono sempre normalizzati; il controllo di ciclo è nel repository, non nel DB.
+- **Problemi/blocchi**: nessuno. Il vincolo “un documento primario per progetto” è applicativo (`primary_for_project`), non un indice unico: da rivalutare se in futuro serviranno documenti secondari.
+- **Prossimo passo**: Onda 4 — M2b, versioning live (flush 1,5 s, snapshot zlib, checkpoint, restore, retention).
+
+## Handoff ciclo 1 — dopo l'onda 3 — 2026-11-27
+
+**Ciclo 1 concluso: onde 1–3.** Il progetto ha superato lo spike e ha le fondamenta dell'app.
+
+- **Onda 1 (M0)**: report [`docs/plans/spike-report.md`](../plans/spike-report.md). Numeri chiave: primo update editor 83–92 ms con 51 campi; round-trip 2 ms; con 1001 campi 121–246 ms (lazy rendering obbligatorio, max ~100 blocchi vivi per sezione); snapshot 300 pagine = 40 KB zlib, restore 2 ms; 20/20 risposte JSON valide su OpenRouter, mediana 7,8 s, `$0,0043`; `dot` ok, `mmdc` assente.
+- **Onda 2 (M1)**: shell Flet con rail, chat collassabile e barra di stato; tema scuro + toggle; schema SQLite v1 con FTS5; `settings.json`; lettura chiave a tre livelli; `tools/check_env.py`; `AGENTS.md`.
+- **Onda 3 (M2a)**: modelli e repository tipizzati con CRUD, ordinamento, spostamenti, soft delete ricorsivo, protezione dai cicli.
+- **Stato verificato**: 70 test verdi, `ruff` pulito, app avviata con `flet run src/main.py`, database creato in `~/.local/share/book-consultant/`.
+- **Vincoli da non perdere**: lazy rendering; patch del solo blocco attivo; protocollo con `args_json` stringa e `max_tokens` ≥ 3000; PDF come testo paginato con heading da font/coordinate; `mmdc` in M9.
+- **Rischi aperti**: `~/openr.txt` ancora `644 root:root`; digitazione end-to-end non misurata; latenza LLM 8–13 s; heading PDF da implementare; barra del titolo della finestra chiara (chrome di sistema).
+- **Prossima ondata**: **4 — M2b versioning**: flush a 1,5 s, snapshot JSON+zlib, checkpoint, restore, retention e crash test. Poi M2c (Second Brain/FTS5) e M3a (editor).
+- **Dopo la compattazione**: leggere `ONDATE.md`, `STATO.md`, questo handoff; poi `git status -sb`, `pytest -q`, `ruff check src tests`.
 
 ## Handoff ciclo 2 — dopo l'onda 6 — _vuoto_
 

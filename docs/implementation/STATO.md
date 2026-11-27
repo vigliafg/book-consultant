@@ -4,12 +4,13 @@
 
 ## Ora
 
-- **Fase**: implementazione, ciclo 1.
-- **Ultima ondata completata**: 2 (scaffolding M1).
-- **Prossima ondata**: **3 — M2a, modello dati e repository**.
+- **Fase**: implementazione, ciclo 2.
+- **Ultima ondata completata**: 3 (M2a, modello e repository).
+- **Prossima ondata**: **4 — M2b, versioning live**.
 - **Repository**: `https://github.com/vigliafg/book-consultant`, branch `main`.
-- **Codice applicativo**: shell Flet funzionante, schema SQLite v1, configurazione, chiavi, `check_env`.
+- **Codice applicativo**: shell Flet funzionante, schema SQLite v1, modelli e repository tipizzati.
 - **Report**: [`docs/plans/spike-report.md`](../plans/spike-report.md) — esito GO con sei vincoli.
+- **Ciclo 1**: chiuso, handoff in [`DIARIO.md`](DIARIO.md).
 
 ## Ambiente
 
@@ -39,6 +40,14 @@
 - Un solo database SQLite per installazione; `project_id` discrimina; schema versionato con `PRAGMA user_version`.
 - Impostazioni applicative in `settings.json` (scrittura atomica); impostazioni di progetto in `projects.settings_json`.
 - Tema scuro predefinito con palette in `ui/theme.py`; toggle chiaro/scuro persistito.
+- Repository come unico accesso al DB, modelli immutabili, ID prefissati, cancellazioni logiche, indici sempre normalizzati, controllo dei cicli nei repository.
+
+### Risultati del ciclo 1
+
+- Primo update editor (51 campi): 83–92 ms; round-trip 2 ms. Con 1001 campi: 121–246 ms → rendering lazy obbligatorio.
+- Snapshot 300 pagine: 40 KB zlib, restore ~2 ms.
+- OpenRouter: 20/20 JSON validi, mediana 7,8 s, $0,0043 per 20 chiamate, 553 token di reasoning.
+- Test: 70 verdi; `ruff` pulito; app avviata con `flet run src/main.py`.
 - Diagrammi: `mmdc → dot → figura AI esplicita → sorgente`.
 - `flet-webview` escluso: non supporta Linux né Windows.
 - Web ricerca: DuckDuckGo default, provider a chiave opzionali, attiva da M9.
@@ -74,6 +83,7 @@ cd /home/vigliafg/Documenti/GitHub/book-consultant
 source .venv/bin/activate
 git status -sb
 pytest -q
+ruff check src tests
 
 # smoke app (quando esisterà src/main.py)
 flet run src/main.py

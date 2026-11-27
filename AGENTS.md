@@ -39,7 +39,9 @@ src/book_consultant/
   config.py                     percorsi, impostazioni, modelli
   keys.py                       chiave OpenRouter (env → ~/openr.txt → keyring)
   env_check.py                  ispezione ambiente
+  models.py                     dataclass delle entità
   db/                           connessione SQLite e schema v1
+  repo/                         repository tipizzati (progetti, documenti, sezioni, blocchi)
   ui/theme.py                   palette e tema
   ui/shell.py                   rail, area lavoro, chat, barra di stato
 tools/check_env.py              CLI ambiente
