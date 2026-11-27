@@ -4,13 +4,13 @@
 
 ## Ora
 
-- **Fase**: implementazione, ciclo 3.
-- **Ultima ondata completata**: 8 (M3c, `EditorContext`).
-- **Prossima ondata**: **9 — M4, import (markitdown, PDF paginato, sorgenti, dialogo, fixture)**.
+- **Fase**: implementazione, ciclo 4.
+- **Ultima ondata completata**: 9 (M4, import).
+- **Prossima ondata**: **10 — M5a, gateway OpenRouter (chiave, streaming, structured outputs, errori)**.
 - **Repository**: `https://github.com/vigliafg/book-consultant`, branch `main`.
-- **Codice applicativo**: shell Flet, database SQLite, repository tipizzati, versioning live, Second Brain, editor con indice, segnalibri, focus e contesto (cursore, selezione, chip).
+- **Codice applicativo**: shell Flet, database SQLite, repository tipizzati, versioning live, Second Brain, editor completo (indice, segnalibri, focus, contesto, chip) e import di PDF/DOCX/HTML/MD/TXT con fonti.
 - **Report**: [`docs/plans/spike-report.md`](../plans/spike-report.md) — esito GO con sei vincoli.
-- **Ciclo 2**: chiuso, handoff in [`DIARIO.md`](DIARIO.md).
+- **Ciclo 3**: chiuso, handoff in [`DIARIO.md`](DIARIO.md).
 
 ## Ambiente
 
@@ -47,6 +47,7 @@
 - Editor separato in `EditorState` (testabile, senza Flet) e `EditorView` (sottile): rendering lazy, patch del singolo controllo, autosave asincrono che chiama `flush_due()`.
 - Indice, segnalibri e focus sono derivati dallo stato dell'editor: `sections.collapsed` e `sections.bookmarked` persistono, nessuna tabella separata; collassa/espandi tutto è una sola transazione; `Ctrl+S` fa flush + checkpoint.
 - `EditorContext` è la fonte unica della selezione: blocco attivo, cursore, `TextRange`, blocchi e sezioni; il chip deriva dal contesto, il payload per gli agenti include revisione e hash e `check_target` rifiuta proposte obsolete (`Conflict`).
+- Import senza LLM: dispatch per estensione, MarkItDown con fallback Pandoc, PDF con `pypdf` + `pdfplumber` (dimensione/grassetto per i titoli), copia dell'originale in `sources/` con hash, checkpoint finale. Niente OCR né immagini in v1.
 
 ### Risultati del ciclo 1
 
@@ -91,6 +92,13 @@
 - 11 test sul contesto e 6 test UI nuovi; 175 test verdi; `ruff` pulito.
 - Limite noto: Flet non espone i modificatori nei click; `Ctrl`/`Shift` sono tracciati dagli eventi di tastiera e consumati al click.
 
+### Risultati dell'onda 9 (import)
+
+- `importer.py` legge PDF/DOCX/HTML/MD/TXT e propone sezioni annidate; PDF con titoli da dimensione/grassetto, scansioni marcate `needs_ocr`.
+- Import come nuovo progetto o in aggiunta: fonte copiata in `sources/` con hash, testo estratto, checkpoint e indice aggiornato.
+- 13 test sul motore e 2 sull'anteprima/UI; **190 test verdi**; `ruff` pulito.
+- Verifica a schermo con un import reale: progetto con 7 sezioni e pulsante “Importa”.
+
 ### Da M0 (vincolanti)
 
 - Solo sezioni espanse renderizzate; al massimo ~100 blocchi vivi per sezione.
@@ -111,7 +119,9 @@
 | Contributor: prompt/output usati da Meta | accettato | Avviso UI + switch al modello standard |
 | Immagini 1K per la stampa | noto | Modello superiore per singola figura in M9 |
 | Latenza LLM 8–13 s | noto | Streaming, indicatore attività, contesto mirato; verificare in M5 |
-| Heading PDF inaffidabili | noto | `pdfplumber` in M4; fallback testo piatto + Integratore |
+| Heading PDF inaffidabili | mitigato | `pdfplumber` con dimensione/grassetto in M4; fallback testo piatto + Integratore |
+| Import senza OCR | noto | PDF scansionati marcati `needs_ocr`, nessun OCR in v1 |
+| Import senza immagini | noto | DOCX/HTML: solo testo in M4; immagini estratte in M9 |
 | Digitazione end-to-end non misurata | noto | Misura manuale in M3 sull'editor reale |
 
 ## Comandi

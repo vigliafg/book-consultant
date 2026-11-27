@@ -9,6 +9,12 @@ import flet as ft
 from ..config import AppPaths
 from ..context import TextRange
 from ..editor import EditorState, OutlineEntry, SectionNode
+from ..importer import (
+    SUPPORTED_EXTENSIONS,
+    ImportFailure,
+    apply_import,
+    read_document,
+)
 from ..repo import ValidationError
 from . import theme
 
@@ -200,6 +206,11 @@ class EditorView:
                     on_click=self._new_project_dialog,
                 ),
                 self.section_button,
+                ft.TextButton(
+                    "Importa",
+                    icon=ft.Icons.UPLOAD_FILE,
+                    on_click=self._import_clicked,
+                ),
                 ft.Container(width=10),
                 ft.IconButton(
                     icon=ft.Icons.COMPRESS,
@@ -1044,6 +1055,112 @@ class EditorView:
             )
         )
 
+    # --- import ---------------------------------------------------------
+
+    async def _import_clicked(self, _event: ft.Event[ft.Control]) -> None:
+        if self.state is None:
+            return
+        picker = ft.FilePicker()
+        services = getattr(self.page, "services", None)
+        if services is not None:
+            services.append(picker)
+            self.page.update()
+        files = await picker.pick_files(
+            dialog_title="Importa un documento",
+            file_type=ft.FilePickerFileType.CUSTOM,
+            allowed_extensions=list(SUPPORTED_EXTENSIONS),
+        )
+        if not files:
+            return
+        selected = files[0]
+        if selected.path is None:
+            self._show_import_error("Il file selezionato non è accessibile")
+            return
+        try:
+            result = read_document(selected.path)
+        except ImportFailure as exc:
+            self._show_import_error(str(exc))
+            return
+        self._show_import_preview(result)
+
+    def _show_import_preview(self, result) -> None:
+        open_ = self.state is not None and self.state.is_open
+        controls: list[ft.Control] = [
+            ft.Text(_import_summary(result), size=12, color=theme.MUTED),
+        ]
+        controls.extend(
+            ft.Text(line, size=12) for line in result.preview()
+        )
+        controls.extend(
+            ft.Text(warning, size=11, color=theme.YELLOW)
+            for warning in result.warnings
+        )
+        self.page.show_dialog(
+            ft.AlertDialog(
+                title=ft.Text(f"Importa «{result.path.name}»"),
+                content=ft.Column(
+                    tight=True,
+                    spacing=6,
+                    width=520,
+                    height=360,
+                    scroll=ft.ScrollMode.AUTO,
+                    controls=controls,
+                ),
+                actions=[
+                    ft.TextButton(
+                        "Annulla", on_click=lambda _: self.page.pop_dialog()
+                    ),
+                    ft.TextButton(
+                        "Aggiungi al progetto",
+                        icon=ft.Icons.PLAYLIST_ADD,
+                        disabled=not open_,
+                        on_click=lambda _: self._apply_import(
+                            result, "append"
+                        ),
+                    ),
+                    ft.Button(
+                        "Nuovo progetto",
+                        icon=ft.Icons.ADD,
+                        on_click=lambda _: self._apply_import(result, "new"),
+                    ),
+                ],
+            )
+        )
+
+    def _apply_import(self, result, mode: str) -> None:
+        if self.state is None:
+            return
+        self.page.pop_dialog()
+        try:
+            applied = apply_import(self.state, result, self.paths, mode=mode)
+        except (ImportFailure, ValidationError, OSError) as exc:
+            self._show_import_error(str(exc))
+            return
+        self._dirty = False
+        self.focus_mode = False
+        self.focused_section_id = None
+        self._sync_header()
+        self._sync_chrome()
+        self._refresh_body()
+        self.status.value = (
+            f"Importate {applied.section_count} sezioni da {result.path.name}"
+        )
+        self.status.color = theme.GREEN
+        self.page.update(self.status)
+
+    def _show_import_error(self, message: str) -> None:
+        self.page.show_dialog(
+            ft.AlertDialog(
+                title=ft.Text("Import non riuscito"),
+                content=ft.Text(message, size=12),
+                actions=[
+                    ft.TextButton(
+                        "Chiudi", on_click=lambda _: self.page.pop_dialog()
+                    )
+                ],
+            )
+        )
+
     # --- autosave -------------------------------------------------------
 
     async def _autosave_loop(self) -> None:
@@ -1079,5 +1196,21 @@ class EditorView:
 
 
 def _clock(iso: str) -> str:
-    """Estrae HH:MM da un timestamp ISO, senza dipendere dal fuso."""
-    return iso[11:16] if len(iso) >= 16 else ""
+    """Estrae HH:MM locale da un timestamp ISO, senza dipendere dal fuso."""
+    if len(iso) < 16:
+        return ""
+    try:
+        from datetime import datetime
+
+        return datetime.fromisoformat(iso).astimezone().strftime("%H:%M")
+    except ValueError:
+        return iso[11:16]
+
+
+def _import_summary(result) -> str:
+    parts = [result.kind.upper()]
+    if result.page_count:
+        parts.append(f"{result.page_count} pagine")
+    parts.append(f"{result.section_count} sezioni")
+    parts.append(f"{result.block_count} blocchi")
+    return " · ".join(parts)

@@ -2,7 +2,7 @@
 
 Assistente desktop alla costruzione di documenti e libri: editor a sezioni collassabili, chat con cinque personalità AI, Second Brain sempre consultabile, versioning live, anteprima ed export.
 
-**Stato: M3a — editor shell.** Shell Flet, database SQLite, repository tipizzati, versioning live, Second Brain ed editor con sezioni collassabili e blocchi lazy funzionano. Indice, anteprima, chat ed export arrivano nelle ondate successive.
+**Stato: M4 — import.** Shell Flet, database SQLite, repository tipizzati, versioning live, Second Brain, editor completo (indice, segnalibri, focus, contesto) e import di PDF/DOCX/HTML/MD/TXT funzionano. Chat ed export arrivano nelle ondate successive.
 
 ## Documenti
 

@@ -43,6 +43,10 @@ class AppPaths:
         return self.root / "assets"
 
     @property
+    def sources(self) -> Path:
+        return self.root / "sources"
+
+    @property
     def exports(self) -> Path:
         return self.root / "exports"
 
@@ -51,7 +55,13 @@ class AppPaths:
         return self.root / "logs"
 
     def ensure(self) -> None:
-        for directory in (self.root, self.assets, self.exports, self.logs):
+        for directory in (
+            self.root,
+            self.assets,
+            self.sources,
+            self.exports,
+            self.logs,
+        ):
             directory.mkdir(parents=True, exist_ok=True)
 
 

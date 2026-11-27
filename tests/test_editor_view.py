@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+from pathlib import Path
+
 import flet as ft
 
 from book_consultant.config import app_paths
@@ -33,7 +35,12 @@ def _walk(control: ft.Control):
     content = getattr(control, "content", None)
     if isinstance(content, ft.Control):
         yield from _walk(content)
+    title = getattr(control, "title", None)
+    if isinstance(title, ft.Control):
+        yield from _walk(title)
     for child in getattr(control, "controls", None) or []:
+        yield from _walk(child)
+    for child in getattr(control, "actions", None) or []:
         yield from _walk(child)
 
 
@@ -442,5 +449,63 @@ def test_index_click_selects_and_jumps(tmp_path):
         assert by_id[second.id].collapsed is False
         assert by_id[first.id].collapsed is True
         assert view.selection_label.value == "sezione 2 · Seconda"
+    finally:
+        conn.close()
+
+
+def test_import_preview_and_append(tmp_path):
+    from book_consultant.importer import read_document
+
+    fixture = (
+        Path(__file__).parent / "fixtures" / "import" / "sample.md"
+    )
+    conn = open_database(tmp_path / "editor.db")
+    try:
+        state = EditorState.create(conn, "Libro")
+        document_id = state.document.id
+        before = state.repos.sections.count_for_document(document_id)
+        view, page = _view(tmp_path, state)
+        view.build()
+        result = read_document(fixture)
+
+        view._show_import_preview(result)
+
+        assert page.dialogs
+        texts = _texts(page.dialogs[-1])
+        assert any("Importa «sample.md»" in text for text in texts)
+        assert any("Struttura" in text for text in texts)
+        assert any("4 sezioni" in text for text in texts)
+
+        view._apply_import(result, "append")
+
+        assert page.dialogs == []
+        assert state.repos.sections.count_for_document(document_id) == (
+            before + result.section_count
+        )
+        assert view.status.value.startswith("Importate")
+        hits = state.brain.search(state.project.id, "struttura")
+        assert hits
+    finally:
+        conn.close()
+
+
+def test_import_as_new_project(tmp_path):
+    from book_consultant.importer import read_document
+
+    fixture = (
+        Path(__file__).parent / "fixtures" / "import" / "sample.md"
+    )
+    conn = open_database(tmp_path / "editor.db")
+    try:
+        state = EditorState.create(conn, "Libro")
+        view, page = _view(tmp_path, state)
+        view.build()
+
+        view._apply_import(read_document(fixture), "new")
+
+        assert state.project.name == "Il mestiere di scrivere"
+        assert state.repos.sections.count_for_document(state.document.id) == 4
+        assert view.project_label.value == "Il mestiere di scrivere"
+        assert page.dialogs == []
     finally:
         conn.close()

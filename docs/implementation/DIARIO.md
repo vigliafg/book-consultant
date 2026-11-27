@@ -194,6 +194,22 @@ Registro cronologico. Le voci si aggiungono **alla fine di ogni ondata**, non du
 - **Limite noto**: `TapEvent` di Flet non espone i modificatori. `Ctrl`/`Shift` vengono letti dagli eventi globali di tastiera e consumati al click; se il tasto viene rilasciato senza altri eventi, il modificatore può restare attivo per un solo click. Verificato nei test chiamando i gestori con i flag impostati.
 - **Prossimo passo**: Onda 9 — M4, import (markitdown, PDF paginato, sorgenti, dialogo, fixture).
 
+## Onda 9 — Import (M4) — 2026-11-27
+
+- **Obiettivo**: importare PDF, DOCX, HTML, Markdown e testo in sezioni e blocchi, con copia della fonte e conferma della struttura.
+- **Fatto**:
+  - `importer.py`: dispatch per estensione; MarkItDown per DOCX/HTML/Markdown/testo con fallback Pandoc `--to gfm`; PDF con `pypdf` (pagine e testo) e `pdfplumber` (righe, dimensione e grassetto) per i titoli; rilevamento PDF scansionato (`needs_ocr`, nessun OCR in v1); parser Markdown con H1 come titolo e alberatura H2–H6, blocchi `paragraph`/`list`/`quote`/`code`; `apply_import` in modalità “nuovo progetto” o “aggiungi al progetto”, con copia in `sources/`, riga in `sources`, checkpoint e reindicizzazione del Second Brain;
+  - `AppPaths.sources` e `ensure` aggiornato;
+  - UI: pulsante “Importa”, `FilePicker` di Flet, dialogo di anteprima con riepilogo, struttura indentata, avvisi e scelta “Aggiungi al progetto” / “Nuovo progetto”; errori in dialogo; messaggio “Importate N sezioni” nello stato.
+- **Verifica**:
+  - 13 test: dispatch, Markdown annidato con lista/citazione/codice, testo, HTML, file mancante/vuoto, estensione non supportata, PDF scansionato, PDF e DOCX generati con Pandoc/lualatex, import come nuovo progetto e in aggiunta, progetto chiuso;
+  - 2 test UI: anteprima e aggiunta, nuovo progetto; **190 test verdi**, `ruff` pulito;
+  - verifica a schermo: progetto con 7 sezioni dopo un import reale di `sample.md`, pulsante “Importa” visibile.
+- **File**: `src/book_consultant/importer.py`, `src/book_consultant/config.py`, `src/book_consultant/ui/editor.py`, `tests/test_importer.py`, `tests/test_editor_view.py`, `tests/fixtures/import/`.
+- **Decisioni**: import sempre confermato dall'utente e seguito da un checkpoint; originale copiato in `sources/` con hash e testo estratto conservato nella fonte; niente OCR e niente estrazione immagini in v1 (le immagini arrivano con M9); struttura euristica (dimensione/grassetto nel PDF, livelli Markdown nel resto), senza chiamate LLM finché non c'è l'Integratore; i test PDF/DOCX generano i file con Pandoc e si saltano se LaTeX manca.
+- **Problemi/blocchi**: l'import in aggiunta accoda al documento aperto senza riordino fine (l'ordine si cambia nell'indice in M3b/M8); i PDF LaTeX non distinguono i titoli di terzo livello per dimensione, quindi il rilevamento usa anche il grassetto.
+- **Prossimo passo**: Onda 10 — M5a, gateway OpenRouter (chiave, streaming, structured outputs, errori).
+
 ## Handoff ciclo 2 — dopo l'onda 6 — 2026-11-27
 
 **Ciclo 2 concluso: onde 4–6.** Il motore dati è completo e l'editor funziona.
@@ -207,7 +223,18 @@ Registro cronologico. Le voci si aggiungono **alla fine di ogni ondata**, non du
 - **Prossima ondata**: **7 — M3b editor UX** (toolbar, focus, collassa/espandi tutto, indice, segnalibri, autosave UI), poi M3c (contesto editor) e M4 (import).
 - **Dopo la compattazione**: leggere `ONDATE.md`, `STATO.md`, questo handoff; poi `git status -sb`, `pytest -q`, `ruff check src tests`.
 
-## Handoff ciclo 3 — dopo l'onda 9 — _vuoto_
+## Handoff ciclo 3 — dopo l'onda 9 — 2026-11-27
+
+**Ciclo 3 concluso: onde 7–9.** L'editor è completo e i documenti entrano nel progetto.
+
+- **Onda 7 (M3b)**: toolbar a due righe, indice con segnalibri, collassa/espandi tutto, focus mode, stato con revisione e ora, `Ctrl+S`.
+- **Onda 8 (M3c)**: `EditorContext` per blocco attivo, cursore, `TextRange`, blocchi e sezioni; chip compatto; `context_payload` con hash e revisione; `check_target` con `Conflict`.
+- **Onda 9 (M4)**: import PDF/DOCX/HTML/MD/TXT con struttura a sezioni, fonte copiata in `sources/`, anteprima e conferma, checkpoint.
+- **Stato verificato**: **190 test verdi**, `ruff` pulito, app controllata a schermo (import reale, indice, focus, chip).
+- **Vincoli da non perdere**: rendering lazy (massimo ~100 blocchi vivi); patch del singolo controllo durante la digitazione; contesto come fonte unica della selezione; nessun segreto fuori da `keys.py`; protocollo LLM con `args_json` stringa, `additionalProperties: false`, `max_tokens` ≥ 3000; `mmdc` in M9.
+- **Rischi aperti**: `~/openr.txt` ancora `644 root:root`; Flet non espone i modificatori nei click (Ctrl/Shift tracciati da tastiera); import senza OCR e senza immagini; PDF scansionati solo segnalati.
+- **Prossima ondata**: **10 — M5a gateway OpenRouter** (chiave, streaming, structured outputs, errori), poi M5b orchestrator e M6a agenti.
+- **Dopo la compattazione**: leggere `ONDATE.md`, `STATO.md`, questo handoff; poi `git status -sb`, `pytest -q`, `ruff check src tests`.
 
 ## Handoff ciclo 4 — dopo l'onda 12 — _vuoto_
 
