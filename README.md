@@ -7,6 +7,9 @@ Assistente desktop alla costruzione di documenti e libri: editor a sezioni colla
 ## Documenti
 
 - [Piano di implementazione](docs/plans/2026-11-27-book-consultant.md)
+- [Ondate di implementazione](docs/implementation/ONDATE.md)
+- [Stato corrente](docs/implementation/STATO.md)
+- [Diario](docs/implementation/DIARIO.md)
 - [Mockup navigabile](docs/mockups/ui-mockup.html)
 - [Schermate del mockup](docs/mockups/README.md)
 
