@@ -23,6 +23,7 @@ from .chat import ChatPanel
 from .editor import EditorView
 from .export import ExportDialog
 from .preview import PreviewPanel
+from .sources import SourcesPanel
 
 VIEWS = (
     ("editor", "Editor", ft.Icons.EDIT_NOTE),
@@ -48,11 +49,6 @@ PLACEHOLDERS = {
         "Ricerca FTS5 e contesto sono pronti nel motore; il pannello "
         "arriva con la chat.",
         ft.Icons.PSYCHOLOGY,
-    ),
-    "sources": (
-        "Sorgenti",
-        "Import PDF/DOCX/MD/TXT/HTML e note di ricerca arrivano con M4 e M9.",
-        ft.Icons.FOLDER_OPEN,
     ),
 }
 
@@ -106,6 +102,7 @@ class Shell:
             on_close=lambda: self._toggle_chat(None),
         )
         self.preview_panel = PreviewPanel(page, self.editor_view, paths)
+        self.sources_panel = SourcesPanel(page, self.editor_view)
 
     def _sync_chat_context(self) -> None:
         chat = getattr(self, "chat_panel", None)
@@ -270,6 +267,8 @@ class Shell:
             self.main_area.content = self._controls["editor"]
         elif self.view == "preview":
             self.main_area.content = self.preview_panel.build()
+        elif self.view == "sources":
+            self.main_area.content = self.sources_panel.build()
         else:
             if self.view not in self._controls:
                 self._controls[self.view] = self._placeholder(self.view)
@@ -330,6 +329,34 @@ class Shell:
                         self._settings_row("Chiave", key_source()),
                         self._settings_row("Dati", str(self.paths.root)),
                         self._settings_row("Database", self.db_status),
+                        ft.Row(
+                            controls=[
+                                ft.Text(
+                                    "Ricerca web",
+                                    size=12,
+                                    color=theme.MUTED,
+                                    width=120,
+                                ),
+                                ft.Switch(
+                                    value=self.settings.web_enabled,
+                                    on_change=self._toggle_web,
+                                ),
+                                ft.Text(
+                                    "DuckDuckGo, senza chiave",
+                                    size=11,
+                                    color=theme.MUTED,
+                                    expand=True,
+                                ),
+                            ],
+                            vertical_alignment=ft.CrossAxisAlignment.CENTER,
+                        ),
+                        ft.Text(
+                            "La ricerca web legge solo pagine pubbliche con "
+                            "protezioni SSRF, rispetta robots.txt e non salva "
+                            "nulla fuori dalla nota approvata.",
+                            size=11,
+                            color=theme.MUTED,
+                        ),
                         ft.Text(
                             "Il tier Contributor può usare prompt e output per "
                             "migliorare i prodotti Meta. Il cambio è immediato: "
@@ -355,6 +382,12 @@ class Shell:
                 ],
             )
         )
+
+    def _toggle_web(self, e: ft.Event[ft.Switch]) -> None:
+        self.settings.web_enabled = bool(e.control.value)
+        save_settings(self.paths, self.settings)
+        self.chat_panel.reload_provider()
+        self.page.update()
 
     def _apply_model(self, model: str) -> None:
         self.settings.model = model

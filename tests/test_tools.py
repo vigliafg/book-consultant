@@ -30,6 +30,11 @@ def test_registry_contains_tools_with_strict_args():
         "proposal.diagram",
         "proposal.image",
         "proposal.outline",
+        "web.search",
+        "web.fetch",
+        "sources.search",
+        "sources.read",
+        "research.note",
     }
     for spec in TOOLS.values():
         assert spec.args_schema["type"] == "object"
@@ -39,8 +44,23 @@ def test_registry_contains_tools_with_strict_args():
 
 def test_permission_matrix_is_explicit():
     assert set(PERMISSIONS) == set(AGENTS)
-    assert set(allowed_tools("assistente")) == set(TOOLS)
-    assert allowed_tools("ricercatore") == ("editor.context",)
+    assert set(TOOLS) - set(allowed_tools("assistente")) == {
+        "web.search",
+        "web.fetch",
+        "research.note",
+    }
+    assert allowed_tools("ricercatore") == (
+        "editor.context",
+        "web.search",
+        "web.fetch",
+        "sources.search",
+        "sources.read",
+        "research.note",
+    )
+    assert can_use("ricercatore", "web.search")
+    assert can_use("ricercatore", "sources.read")
+    assert not can_use("assistente", "web.search")
+    assert not can_use("editore", "web.fetch")
     assert can_use("rifinitore", "proposal.rewrite")
     assert not can_use("rifinitore", "proposal.insert")
     assert can_use("integratore", "proposal.insert")

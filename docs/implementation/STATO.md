@@ -5,12 +5,13 @@
 ## Ora
 
 - **Fase**: implementazione, ciclo 6.
-- **Ultima ondata completata**: 15 (M8, export e anteprima).
-- **Prossima ondata**: **16 — M9a, ricerca web, note in Sorgenti, citazioni PDF e SSRF**.
+- **Ultima ondata completata**: 16 (M9a, ricerca web, note in Sorgenti, citazioni PDF, SSRF).
+- **Prossima ondata**: **17 — M9b, immagini Nano Banana, Mermaid `mmdc`/`dot`, controlli globali dell'Editore**.
 - **Repository**: `https://github.com/vigliafg/book-consultant`, branch `main`.
-- **Codice applicativo**: shell Flet, database SQLite, repository tipizzati, versioning live, Second Brain, editor completo (indice, segnalibri, focus, contesto, chip), import di PDF/DOCX/HTML/MD/TXT con fonti, gateway OpenRouter, orchestrator con sessioni/protocollo/budget, cinque personalità con prompt e tool dedicati, tabelle/diagrammi/richieste immagine, outline, applicazione/rifiuto delle proposte, chat con streaming/sessioni/card e export MD/DOCX/PDF/EPUB/HTML con anteprima.
+- **Codice applicativo**: shell Flet, database SQLite, repository tipizzati, versioning live, Second Brain, editor completo (indice, segnalibri, focus, contesto, chip), import di PDF/DOCX/HTML/MD/TXT con fonti, gateway OpenRouter, orchestrator con sessioni/protocollo/budget, cinque personalità con prompt e tool dedicati, tabelle/diagrammi/richieste immagine, outline, applicazione/rifiuto delle proposte, chat con streaming/sessioni/card, export MD/DOCX/PDF/EPUB/HTML con anteprima, ricerca web DuckDuckGo con guardie SSRF, note di ricerca in Sorgenti e citazioni con pagina.
 - **Report**: [`docs/plans/spike-report.md`](../plans/spike-report.md) — esito GO con sei vincoli.
 - **Ciclo 5**: chiuso, handoff in [`DIARIO.md`](DIARIO.md).
+- **Ciclo 6**: in corso (onde 16–18); l'onda 16 ha chiuso la ricerca web.
 - **Ciclo 4**: chiuso, handoff in [`DIARIO.md`](DIARIO.md).
 - **Report**: [`docs/plans/spike-report.md`](../plans/spike-report.md) — esito GO con sei vincoli.
 - **Ciclo 3**: chiuso, handoff in [`DIARIO.md`](DIARIO.md).
@@ -63,6 +64,8 @@
 - Il cambio modello è immediato dalle impostazioni: `meta/muse-spark-1.3-contributor` ↔ `meta/muse-spark-1.3`, con avviso persistente e gateway ricreato. La chat aggiorna la pagina solo dopo `mount()`, per non inviare patch a controlli non ancora montati.
 - Export a imbuto unico: `render.py` produce Markdown (frontmatter, indice, tabelle, diagrammi come sorgente, figure con asset o segnaposto); `exporters.py` fa preflight di Pandoc/LaTeX, esporta MD diretto o via Pandoc, copia gli asset e crea un checkpoint. HTML è autonomo con `--embed-resources`; PDF richiede `lualatex`/`pdflatex`.
 - Anteprima come vista dedicata (`ui/preview.py`) e dialogo di export (`ui/export.py`); i formati non disponibili sono esclusi dal menu e spiegati, non falliscono a sorpresa.
+- Ricerca web solo per il Ricercatore: `web.search`/`web.fetch` sono tool di sola lettura eseguiti in un loop limitato (2 giri, 6 chiamate) prima della risposta finale; i risultati rientrano nel prompt delimitati come materiale non fidato. Guardie SSRF e `robots.txt` sono sempre attive; i provider a chiave restano spenti.
+- Note di ricerca senza tabella dedicata: `sources.kind='research'` con Markdown e citazioni nei metadata; le pagine citate diventano `sources` (`kind='web'`) solo all'approvazione, con hash, data e testo archiviato. Una citazione senza titolo usa il titolo della pagina o l'URL.
 
 ### Risultati del ciclo 1
 
@@ -162,6 +165,17 @@
 - 22 test nuovi; **345 test verdi**; `ruff` pulito.
 - Smoke reale: MD 474 B, DOCX 11 KB, HTML 3,6 KB, EPUB 6,1 KB, PDF 16 KB; `file` conferma i formati; revisioni 2 → 7.
 
+### Risultati dell'onda 16 (ricerca web e note)
+
+- `research/safety.py`: solo http/https su porte 80/443, niente credenziali, blocco di loopback, reti private, link-local, CGNAT e metadati; ogni redirect rivalidato; DNS con tutti gli indirizzi pubblici.
+- `research/fetch.py`: fetch con timeout, tetto di 2 MB, content type esplicito, `robots.txt` rispettato, HTML ridotto a testo (niente script/stili/attributi) e hash del corpo.
+- `research/search.py`: DuckDuckGo HTML senza chiave, deduplica per URL canonico, contratto `SearchProvider` per Tavily/Brave/Serper (spenti).
+- `research/notes.py` e `research/pdf_pages.py`: note con abstract, punti chiave e citazioni (URL o fonte con pagina), lettura dei marcatori `[Pagina n]` già prodotti dall'import PDF.
+- Tool `web.search`, `web.fetch`, `sources.search`, `sources.read`, `research.note`: i primi quattro sono di sola lettura ed eseguiti in un loop massimo di 2 giri e 6 chiamate; la nota è una proposta e viene scritta solo dopo l'approvazione. Solo il Ricercatore ha accesso al web.
+- Vista **Sorgenti**: note, pagine web e file, con dettaglio della nota, citazioni e provenienza; si aggiorna alla navigazione.
+- 63 test nuovi; **408 test verdi**; `ruff` pulito.
+- Smoke reale: 5 risultati DuckDuckGo, 3 pagine lette (457 KB, 186 KB, 103 KB), nota con 3 citazioni e 4 fonti create; turno reale del Ricercatore con `web.search` + 3 `web.fetch`, protocollo ok e proposta `research.note` applicata.
+
 ### Da M0 (vincolanti)
 
 - Solo sezioni espanse renderizzate; al massimo ~100 blocchi vivi per sezione.
@@ -189,7 +203,13 @@
 | Azioni di lettura non eseguite in un loop | noto | `editor.context` viene filtrato e il contesto utile è già nel prompt; loop di tool in M9 |
 | `proposal.outline` tratta un ID sconosciuto come nuova sezione | noto | Gli ID temporanei sono risolti; genitori/ancore sconosciuti sono rifiutati; la proposta va approvata |
 | Tabella, diagramma e figura non hanno ancora un rendering dedicato | noto | I dati sono persistiti; rendering in M9 |
-| Diagrammi esportati come sorgente Mermaid | noto | `mmdc` in M9; l'export avvisa e non produce immagini rotte |
+| Diagrammi esportati come sorgente Mermaid | noto | `mmdc` in M9b; l'export avvisa e non produce immagini rotte |
+| Provider di ricerca a chiave non implementati | noto | Interfaccia `SearchProvider` pronta; Tavily/Brave/Serper arrivano solo se serviranno |
+| PDF da URL non supportato | noto | Il fetch accetta HTML e testo; i PDF si importano da file |
+| Citazione web non letta | mitigato | La proposta è rifiutata se l'URL non è stato aperto nel turno e non è già una fonte approvata |
+| Citazione senza titolo | mitigato | Il titolo è ricavato dalla pagina o dall'URL al momento dell'applicazione |
+| DNS rebinding tra validazione e connessione | noto | La risoluzione è controllata prima della richiesta; una difesa completa richiede il pinning dell'IP nel transport |
+| Vista Sorgenti verificata solo con test | noto | Controllo a schermo manuale in M10, insieme a `flet build` |
 | PDF dipende da LaTeX | mitigato | Preflight: PDF disabilitato senza `lualatex`/`pdflatex`, gli altri formati restano |
 | `flet test` non disponibile nella CLI 1.1.4 | noto | Verifica UI manuale con screenshot; `flet build` in M10 |
 | "Modifica" di una proposta precompila il composer | noto | L'agente produce una nuova proposta; l'editing in-place arriva se serve |
@@ -225,6 +245,10 @@ python tools/check_env.py
 # smoke gateway (una chiamata reale, senza stampare la chiave)
 python tools/smoke_gateway.py
 python tools/smoke_gateway.py --standard   # modello non-Contributor
+
+# smoke ricerca web: DuckDuckGo, fetch, nota con citazioni
+python tools/smoke_research.py
+python tools/smoke_research.py --llm       # anche un turno reale del Ricercatore
 ```
 
 ## Handoff per la compattazione

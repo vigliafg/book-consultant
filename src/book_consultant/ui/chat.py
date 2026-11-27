@@ -32,6 +32,7 @@ from ..llm.proposals import ProposalError
 from ..llm.tools import ToolError
 from ..models import Message, Session
 from ..repo import Conflict, ValidationError
+from ..research import DuckDuckGoProvider, ResearchRuntime, ResearchSearch, WebFetcher
 from . import theme
 from .editor import EditorView
 
@@ -58,6 +59,11 @@ TOOL_LABELS = {
     "proposal.diagram": "diagramma",
     "proposal.image": "figura",
     "proposal.outline": "struttura",
+    "research.note": "nota di ricerca",
+    "web.search": "ricerca web",
+    "web.fetch": "lettura pagina",
+    "sources.search": "ricerca nelle fonti",
+    "sources.read": "lettura fonte",
 }
 
 
@@ -68,7 +74,18 @@ def make_orchestrator(state: EditorState, settings: Settings) -> Orchestrator:
             "Chiave OpenRouter assente: imposta OPENROUTER_API_KEY, "
             "~/openr.txt oppure il keyring."
         )
-    return Orchestrator(state.brain, gateway)
+    research = None
+    if state.is_open and state.project is not None:
+        searcher = ResearchSearch([DuckDuckGoProvider()], max_results=5)
+        fetcher = WebFetcher()
+        research = ResearchRuntime(
+            state.brain,
+            state.project.id,
+            searcher=searcher,
+            fetcher=fetcher,
+            enabled=settings.web_enabled,
+        )
+    return Orchestrator(state.brain, gateway, research=research)
 
 
 class ChatPanel:
@@ -676,6 +693,25 @@ class ChatPanel:
         proposal = proposal_from_message(message)
         if proposal is not None:
             controls.append(self._proposal_card(message, proposal))
+        tool_calls = message.meta.get("tool_calls") or []
+        if tool_calls:
+            labels = ", ".join(
+                dict.fromkeys(
+                    TOOL_LABELS.get(
+                        str(call.get("tool") or ""),
+                        str(call.get("tool") or ""),
+                    )
+                    for call in tool_calls
+                    if isinstance(call, dict)
+                )
+            )
+            controls.append(
+                ft.Text(
+                    f"Strumenti usati: {labels}",
+                    size=9,
+                    color=theme.MUTED,
+                )
+            )
         errors = message.meta.get("permission_errors") or []
         if errors:
             controls.append(
@@ -784,6 +820,8 @@ class ChatPanel:
         state = self.state
         if kind == "outline":
             return "Struttura del documento"
+        if kind == "research_note":
+            return "Sorgenti · nuova nota di ricerca"
         if kind == "section":
             section = (
                 state.repos.sections.get(identifier) if state is not None else None

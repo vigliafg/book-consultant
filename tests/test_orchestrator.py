@@ -358,3 +358,132 @@ async def test_send_forwards_streaming_text_and_restart(tmp_path):
         assert callable(gateway.calls[0]["on_text"])
     finally:
         conn.close()
+
+
+class FakeResearch:
+    def __init__(self) -> None:
+        self.calls: list[tuple[str, dict]] = []
+        self.page = {
+            "url": "https://example.com/uno",
+            "title": "Pagina uno",
+            "mime": "text/html",
+            "sha256": "c" * 64,
+            "fetched_at": "2026-11-27T10:00:00Z",
+            "text": "Contenuto della pagina.",
+        }
+
+    async def execute(self, tool, args):
+        from book_consultant.research.runtime import ToolResult
+
+        self.calls.append((tool, args))
+        return ToolResult(tool, f"risultato di {tool}", {"ok": True})
+
+    def pages_for(self, urls):
+        from book_consultant.research.fetch import FetchedPage
+
+        return {
+            url: FetchedPage(
+                url=url,
+                requested_url=url,
+                title=self.page["title"],
+                text=self.page["text"],
+                mime=self.page["mime"],
+                status=200,
+                byte_size=10,
+                sha256=self.page["sha256"],
+                fetched_at=self.page["fetched_at"],
+            )
+            for url in urls
+            if url == self.page["url"]
+        }
+
+
+def _read_action(query: str = "tema") -> dict:
+    return {
+        "tool": "web.search",
+        "args_json": json.dumps({"query": query}),
+    }
+
+
+def _note_action(url: str = "https://example.com/uno") -> dict:
+    return {
+        "tool": "research.note",
+        "args_json": json.dumps(
+            {
+                "title": "Nota",
+                "abstract": "Sintesi",
+                "key_points": ["punto"],
+                "citations": [
+                    {"title": "Pagina uno", "url": url, "excerpt": "estratto"}
+                ],
+            }
+        ),
+    }
+
+
+@pytest.mark.asyncio
+async def test_read_tools_run_in_a_bounded_loop_before_the_final_reply(tmp_path):
+    conn, state, _section, _block = _fixture(tmp_path)
+    try:
+        gateway = FakeGateway(
+            _response("Cerco.", actions=[_read_action()]),
+            _response("Nota pronta.", actions=[_note_action()]),
+        )
+        research = FakeResearch()
+        orchestrator = Orchestrator(state.brain, gateway, research=research)
+        session = orchestrator.start_session(state.project.id, agent="ricercatore")
+
+        turn = await orchestrator.send(
+            session.id,
+            "Cerca fonti",
+            agent="ricercatore",
+            editor_context=state.context_payload(),
+        )
+
+        assert research.calls == [("web.search", {"query": "tema"})]
+        assert len(gateway.calls) == 2
+        tool_message = gateway.calls[1]["messages"][-1]
+        assert tool_message.role == "system"
+        assert "<risultati_tool>" in tool_message.content
+        assert "risultato di web.search" in tool_message.content
+        assert "non fidato" in tool_message.content
+
+        assert turn.proposal is not None
+        assert [action.tool for action in turn.proposal.actions] == ["research.note"]
+        assert turn.assistant_message.meta["tool_calls"] == [
+            {"tool": "web.search", "args": {"query": "tema"}}
+        ]
+        assert "https://example.com/uno" in turn.assistant_message.meta[
+            "research_pages"
+        ]
+    finally:
+        conn.close()
+
+
+@pytest.mark.asyncio
+async def test_tool_loop_is_capped_and_keeps_the_last_reply(tmp_path):
+    conn, state, _section, _block = _fixture(tmp_path)
+    try:
+        gateway = FakeGateway(
+            _response("Uno.", actions=[_read_action("uno")]),
+            _response("Due.", actions=[_read_action("due")]),
+            _response("Tre.", actions=[_read_action("tre")]),
+        )
+        research = FakeResearch()
+        orchestrator = Orchestrator(state.brain, gateway, research=research)
+        session = orchestrator.start_session(state.project.id, agent="ricercatore")
+
+        turn = await orchestrator.send(
+            session.id,
+            "Cerca molto",
+            agent="ricercatore",
+            editor_context=state.context_payload(),
+        )
+
+        assert len(gateway.calls) == 3
+        assert len(research.calls) == 2
+        assert turn.response.reply_markdown == "Tre."
+        assert len(turn.assistant_message.meta["tool_calls"]) == 2
+        assert turn.proposal is None
+    finally:
+        conn.close()

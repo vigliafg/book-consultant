@@ -46,6 +46,7 @@ src/book_consultant/
   context.py                    blocco attivo, cursore, selezione testo, sezioni
   editor.py                     stato dell'editor, testabile senza Flet
   importer.py                   import PDF/DOCX/HTML/MD/TXT in sezioni e fonti
+  research/                     ricerca web: SSRF, fetch, DuckDuckGo, note, pagine PDF
   render.py                     blocchi → Markdown con frontmatter e indice
   exporters.py                  preflight e export MD/DOCX/PDF/EPUB/HTML
   llm/                          gateway, agenti, protocollo, contesto, orchestrator, tool, proposte
@@ -57,6 +58,7 @@ src/book_consultant/
   ui/editor.py                  vista editor: sezioni lazy, blocchi, indice, focus, import
   ui/preview.py                 anteprima Markdown e popup a schermo intero
   ui/export.py                  dialogo di export con formati e preflight
+  ui/sources.py                 vista Sorgenti: file, pagine web e note di ricerca
 tools/check_env.py              CLI ambiente
 spikes/                         sonde M0 (non codice applicativo)
 tests/                          pytest

@@ -13,6 +13,7 @@ from dataclasses import dataclass
 from typing import Any
 
 from ..repo import ValidationError
+from ..research.notes import NoteError, note_from_action
 
 REFERENCE_SCHEMA = {
     "type": "string",
@@ -187,6 +188,87 @@ OUTLINE_ARGS = {
 }
 
 
+WEB_SEARCH_ARGS = {
+    "type": "object",
+    "properties": {
+        "query": {"type": "string", "minLength": 2},
+        "queries": {
+            "type": "array",
+            "minItems": 1,
+            "items": {"type": "string", "minLength": 2},
+        },
+        "max_results": {"type": "integer", "minimum": 1, "maximum": 10},
+    },
+    "additionalProperties": False,
+}
+
+WEB_FETCH_ARGS = {
+    "type": "object",
+    "properties": {
+        "url": {"type": "string", "minLength": 1},
+        "max_chars": {"type": "integer", "minimum": 500, "maximum": 20000},
+    },
+    "required": ["url"],
+    "additionalProperties": False,
+}
+
+SOURCES_SEARCH_ARGS = {
+    "type": "object",
+    "properties": {
+        "query": {"type": "string", "minLength": 2},
+        "limit": {"type": "integer", "minimum": 1, "maximum": 20},
+    },
+    "required": ["query"],
+    "additionalProperties": False,
+}
+
+SOURCES_READ_ARGS = {
+    "type": "object",
+    "properties": {
+        "source_id": REFERENCE_SCHEMA,
+        "page": {"type": "integer", "minimum": 1},
+        "max_chars": {"type": "integer", "minimum": 500, "maximum": 4000},
+    },
+    "required": ["source_id"],
+    "additionalProperties": False,
+}
+
+CITATION_ARGS = {
+    "type": "object",
+    "properties": {
+        "title": {"type": "string", "minLength": 1},
+        "url": {"type": "string"},
+        "source_id": {"type": "string"},
+        "page": {"type": "integer", "minimum": 1},
+        "excerpt": {"type": "string"},
+        "accessed_at": {"type": "string"},
+    },
+    "required": [],
+    "additionalProperties": False,
+}
+
+RESEARCH_NOTE_ARGS = {
+    "type": "object",
+    "properties": {
+        "title": {"type": "string", "minLength": 1},
+        "abstract": {"type": "string", "minLength": 1},
+        "key_points": {
+            "type": "array",
+            "minItems": 1,
+            "items": {"type": "string", "minLength": 1},
+        },
+        "citations": {
+            "type": "array",
+            "minItems": 1,
+            "items": CITATION_ARGS,
+        },
+        "query": {"type": "string"},
+    },
+    "required": ["title", "abstract", "citations"],
+    "additionalProperties": False,
+}
+
+
 @dataclass(frozen=True)
 class ToolSpec:
     name: str
@@ -285,11 +367,65 @@ TOOLS: dict[str, ToolSpec] = {
         args_schema=OUTLINE_ARGS,
         mutating=True,
     ),
+    "web.search": ToolSpec(
+        name="web.search",
+        description=(
+            "Cerca sul web con DuckDuckGo. Usa query oppure queries per più "
+            "ricerche; restituisce titoli, URL e snippet numerati. Non apre "
+            "le pagine."
+        ),
+        args_schema=WEB_SEARCH_ARGS,
+        mutating=False,
+    ),
+    "web.fetch": ToolSpec(
+        name="web.fetch",
+        description=(
+            "Legge una pagina web pubblica e ne restituisce il testo, con "
+            "titolo, URL, data di accesso e hash. Rispetta robots.txt e i "
+            "limiti; i PDF da URL non sono supportati."
+        ),
+        args_schema=WEB_FETCH_ARGS,
+        mutating=False,
+    ),
+    "sources.search": ToolSpec(
+        name="sources.search",
+        description=(
+            "Cerca nelle fonti già importate nel progetto (PDF, documenti, "
+            "note) e restituisce titolo, source_id e passaggio rilevante."
+        ),
+        args_schema=SOURCES_SEARCH_ARGS,
+        mutating=False,
+    ),
+    "sources.read": ToolSpec(
+        name="sources.read",
+        description=(
+            "Legge una fonte del progetto. Per i PDF indica page per citare "
+            "la pagina esatta; senza page restituisce l'inizio del testo."
+        ),
+        args_schema=SOURCES_READ_ARGS,
+        mutating=False,
+    ),
+    "research.note": ToolSpec(
+        name="research.note",
+        description=(
+            "Propone una nota di ricerca con abstract, punti chiave e "
+            "citazioni verificabili. Ogni citazione richiede url oppure "
+            "source_id; title, page ed excerpt sono facoltativi. La nota "
+            "viene salvata in Sorgenti solo dopo l'approvazione."
+        ),
+        args_schema=RESEARCH_NOTE_ARGS,
+        mutating=True,
+    ),
 }
 
+WEB_TOOL_NAMES = frozenset({"web.search", "web.fetch"})
+RESEARCH_TOOL_NAMES = frozenset(
+    {"web.search", "web.fetch", "sources.search", "sources.read", "research.note"}
+)
+
 PERMISSIONS: dict[str, frozenset[str]] = {
-    "assistente": frozenset(TOOLS),
-    "ricercatore": frozenset({"editor.context"}),
+    "assistente": frozenset(TOOLS) - WEB_TOOL_NAMES - {"research.note"},
+    "ricercatore": frozenset({"editor.context", *RESEARCH_TOOL_NAMES}),
     "integratore": frozenset(
         {
             "editor.context",
@@ -401,6 +537,23 @@ def _validate_semantics(tool: str, args: Mapping[str, Any]) -> None:
                 raise ToolError(
                     "Una sezione non può essere figlia di se stessa"
                 )
+    if tool == "web.search":
+        queries = args.get("queries") or []
+        single = str(args.get("query") or "").strip()
+        if not single and not queries:
+            raise ToolError("Serve query oppure queries")
+        if len(queries) > 5:
+            raise ToolError("Massimo 5 query per ricerca")
+        for query in queries:
+            if len(str(query)) > 300:
+                raise ToolError("Query troppo lunga")
+    if tool == "web.fetch" and len(str(args.get("url") or "")) > 2048:
+        raise ToolError("URL troppo lungo")
+    if tool == "research.note":
+        try:
+            note_from_action(dict(args)).validate()
+        except NoteError as exc:
+            raise ToolError(str(exc)) from exc
 
 
 def validate_value(value: Any, schema: Mapping[str, Any], path: str) -> None:

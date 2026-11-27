@@ -377,4 +377,29 @@ Registro cronologico. Le voci si aggiungono **alla fine di ogni ondata**, non du
 - **Prossima ondata**: **16 — M9a, ricerca web e note in Sorgenti** (provider, SSRF, citazioni, PDF paginato), poi M9b immagini/diagrammi/controlli globali e M10 release.
 - **Dopo la compattazione**: leggere `ONDATE.md`, `STATO.md`, questo handoff; poi `git status -sb`, `pytest -q`, `ruff check src tests`.
 
+## Onda 16 — Ricerca web, note in Sorgenti e citazioni PDF (M9a) — 2026-11-27
+
+- **Obiettivo**: dare al Ricercatore ricerca web sicura, fonti citabili con pagina, note riusabili in Sorgenti e un loop di tool di sola lettura, senza mai esporre rete o scritture non approvate.
+- **Fatto**:
+  - `research/safety.py`: validazione URL (solo http/https, porte 80/443, niente credenziali), blocco di loopback, reti private, link-local, CGNAT, multicast e metadati; risoluzione DNS con tutti gli indirizzi pubblici; normalizzazione per deduplica e cache. Ogni redirect viene rivalidato.
+  - `research/fetch.py`: fetch con timeout, tetto di 2 MB, content type esplicito, `robots.txt` (gruppo più specifico, regola più lunga, 4xx = consentito, 5xx = bloccato), conversione HTML → testo senza script, stili o attributi, hash del corpo e data di accesso.
+  - `research/search.py`: provider DuckDuckGo HTML senza chiave, parser dei risultati con snippet, unwrap dei redirect DDG, deduplica per URL canonico, contratto `SearchProvider` e `ResearchSearch` per più query.
+  - `research/notes.py`: `Citation` e `ResearchNote` con validazione, Markdown con abstract, punti chiave e citazioni; `research.note` accetta URL oppure `source_id` con pagina ed estratto.
+  - `research/pdf_pages.py`: lettura dei marcatori `[Pagina n]` già scritti dall'import PDF, con estrazione della pagina e pagina di un offset.
+  - `research/runtime.py`: esecuzione dei tool di lettura (`web.search`, `web.fetch`, `sources.search`, `sources.read`) con limiti di pagine, caratteri e output; la rete resta spenta se l'impostazione è disattivata.
+  - `llm/tools.py`: cinque tool nuovi con schemi strict; il web è solo del Ricercatore, la nota è una proposta; validazione semantica di query, URL, citazioni e limiti.
+  - `llm/orchestrator.py`: loop di sola lettura (massimo 2 giri e 6 chiamate) con risultati delimitati in `<risultati_tool>` come materiale non fidato, riavvio dello streaming a ogni giro, metadati `tool_calls` e `research_pages`; le proposte `research.note` non diventano obsolete per la revisione del documento.
+  - `llm/proposals.py`: `research.note` crea la nota e archivia le pagine citate solo all'applicazione, con hash e data; deduplica per URL o sha256; citazioni con `source_id` risolte e arricchite con la pagina; nessun checkpoint quando cambiano solo le fonti.
+  - `ui/sources.py`: vista Sorgenti con note, pagine web e file, dettaglio della nota, citazioni, URL, hash e anteprima del testo; impostazione “Ricerca web” nelle impostazioni; la chat mostra gli strumenti usati.
+  - `tools/smoke_research.py`: smoke deterministico e, con `--llm`, turno reale del Ricercatore.
+- **Verifica**:
+  - 63 test nuovi: 30 su SSRF e normalizzazione URL, 17 su fetch/robots/HTML/provider/note, 8 su runtime, permessi e applicazione della nota, 4 sulle pagine PDF, 2 sul loop dell'orchestrator, 2 sulla vista Sorgenti; più aggiornamenti ai test dei tool e dei prompt;
+  - **408 test verdi**, `ruff` pulito;
+  - smoke deterministico: 5 risultati, 3 pagine lette (457 KB, 186 KB, 103 KB), nota di 1.574 B con 3 citazioni e 4 fonti create, ricerca FTS sulla nota;
+  - smoke reale con `meta/muse-spark-1.3-contributor`: protocollo ok, `web.search` + 3 `web.fetch`, proposta `research.note` applicata.
+- **File**: `src/book_consultant/research/{__init__,safety,fetch,search,notes,pdf_pages,runtime}.py`, `src/book_consultant/llm/{tools,orchestrator,proposals,agents}.py`, `src/book_consultant/ui/{chat,shell,sources}.py`, `src/book_consultant/config.py`, `tests/{test_ssrf,test_research,test_research_tools,test_pdf_pages,test_sources_view}.py`, `tests/{test_tools,test_personalities,test_orchestrator}.py`, `tools/smoke_research.py`.
+- **Decisioni**: solo DuckDuckGo, provider a chiave spenti finché non c'è una chiave; il web è solo del Ricercatore; i tool di lettura girano in un loop limitato e non diventano proposte; i risultati web sono sempre delimitati e non fidati; la nota e le fonti citate sono scritte solo all'approvazione; titolo della citazione facoltativo, ricavato dalla pagina o dall'URL; i marcatori `[Pagina n]` restano il formato delle citazioni PDF.
+- **Problemi/blocchi**: il PDF da URL non è supportato (solo HTML/testo); il modello ha proposto citazioni senza titolo e la validazione le ha respinte: lo schema ora lo consente e il titolo viene ricavato; una citazione con URL mai letto nel turno viene rifiutata all'applicazione; `~/openr.txt` resta `644 root:root`; la verifica a schermo della vista Sorgenti è coperta dai test ma non da uno screenshot.
+- **Prossimo passo**: Onda 17 — M9b, immagini Nano Banana, rendering Mermaid (`mmdc`/`dot`), controlli globali dell'Editore.
+
 ## Handoff ciclo 6 — dopo l'onda 18 — _vuoto_

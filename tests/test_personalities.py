@@ -80,8 +80,11 @@ def test_profiles_are_five_distinct_roles():
 def test_each_prompt_carries_its_role_rules():
     ricercatore = AGENT_PROFILES["ricercatore"].prompt
     assert "citazione diretta" in ricercatore
-    assert "Non inventare URL" in ricercatore
-    assert "non hai accesso al web" in ricercatore
+    assert "Non inventare" in ricercatore
+    assert "autori, date" in ricercatore
+    assert "web.search" in ricercatore
+    assert "non fidato" in ricercatore
+    assert "research.note" in ricercatore
 
     integratore = AGENT_PROFILES["integratore"].prompt
     assert "proposal.outline" in integratore

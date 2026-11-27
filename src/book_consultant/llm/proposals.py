@@ -16,6 +16,9 @@ from ..editor import EditorState
 from ..models import Block, Document, Message, Revision, Section
 from ..repo import Conflict, ValidationError
 from ..repo.blocks import BLOCK_TYPES
+from ..research.notes import Citation, NoteError, ResearchNote, note_from_action
+from ..research.pdf_pages import extract_page
+from ..research.safety import normalize_url
 from .orchestrator import Proposal, proposal_from_message
 from .protocol import Action
 from .tools import (
@@ -42,10 +45,29 @@ class ApplyResult:
     changed_block_ids: tuple[str, ...]
     changed_section_ids: tuple[str, ...]
     actions: tuple[Action, ...]
+    changed_source_ids: tuple[str, ...] = ()
 
     @property
     def changed(self) -> bool:
-        return bool(self.changed_block_ids or self.changed_section_ids)
+        return bool(
+            self.changed_block_ids
+            or self.changed_section_ids
+            or self.changed_source_ids
+        )
+
+
+DOCUMENT_TOOLS = frozenset(
+    {
+        "proposal.rewrite",
+        "proposal.insert",
+        "proposal.delete",
+        "proposal.section",
+        "proposal.table",
+        "proposal.diagram",
+        "proposal.image",
+        "proposal.outline",
+    }
+)
 
 
 def apply_proposal(
@@ -79,6 +101,7 @@ def apply_proposal(
 
     changed_blocks: list[str] = []
     changed_sections: list[str] = []
+    changed_sources: list[str] = []
     anchors: dict[str, str] = {}
     for action in actions:
         if not TOOLS[action.tool].mutating:
@@ -106,10 +129,14 @@ def apply_proposal(
             changed_blocks.append(block_id)
         elif action.tool == "proposal.outline":
             changed_sections.extend(_apply_outline(editor, action))
+        elif action.tool == "research.note":
+            changed_sources.extend(_apply_research_note(editor, message, action))
 
-    mutating = any(TOOLS[action.tool].mutating for action in actions)
+    document_mutating = any(
+        action.tool in DOCUMENT_TOOLS for action in actions
+    )
     revision = None
-    if mutating:
+    if document_mutating:
         tools = ", ".join(dict.fromkeys(action.tool for action in actions))
         revision = editor.checkpoint(f"Proposta applicata: {tools}")
 
@@ -120,6 +147,7 @@ def apply_proposal(
         applied_revision_id=revision.id if revision else None,
         applied_at=now_iso_us(),
         actor=actor,
+        created_source_ids=list(dict.fromkeys(changed_sources)),
     )
     return ApplyResult(
         message=updated,
@@ -127,6 +155,7 @@ def apply_proposal(
         changed_block_ids=tuple(dict.fromkeys(changed_blocks)),
         changed_section_ids=tuple(dict.fromkeys(changed_sections)),
         actions=actions,
+        changed_source_ids=tuple(dict.fromkeys(changed_sources)),
     )
 
 
@@ -231,6 +260,8 @@ def _prevalidate(
             _prevalidate_media(editor, action, document)
         elif action.tool == "proposal.outline":
             _prevalidate_outline(editor, action, document)
+        elif action.tool == "research.note":
+            _prevalidate_research_note(editor, action)
 
 
 # --- precondizioni dei tool avanzati ------------------------------------
@@ -261,6 +292,22 @@ def _prevalidate_media(
             raise ToolError(
                 "after_block_id deve appartenere alla stessa sezione"
             )
+
+
+def _prevalidate_research_note(editor: EditorState, action: Action) -> None:
+    try:
+        note = note_from_action(dict(action.args))
+        note.validate()
+    except NoteError as exc:
+        raise ToolError(str(exc)) from exc
+    document = editor.document
+    assert document is not None
+    for citation in note.citations:
+        if not citation.source_id:
+            continue
+        source = editor.repos.sources.get(citation.source_id)
+        if source is None or source.project_id != document.project_id:
+            raise ToolError(f"Fonte sconosciuta: {citation.source_id}")
 
 
 def _prevalidate_outline(
@@ -577,6 +624,163 @@ def _apply_outline(editor: EditorState, action: Action) -> tuple[str, ...]:
             editor.repos.sections.move(section.id, parent_id, position)
         changed.append(section.id)
     return tuple(dict.fromkeys(changed))
+
+
+def _apply_research_note(
+    editor: EditorState, message: Message, action: Action
+) -> list[str]:
+    """Crea la nota e archivia le fonti citate, solo ora che è approvata."""
+    document = editor.document
+    assert document is not None
+    project_id = document.project_id
+    note = note_from_action(
+        dict(action.args), model=str(message.meta.get("model") or "")
+    )
+    pages = _archived_pages(message.meta)
+    existing = editor.repos.sources.list_for_project(project_id)
+    by_url = {
+        normalize_url(str(source.metadata.get("url"))): source
+        for source in existing
+        if source.metadata.get("url")
+    }
+    by_sha = {
+        source.sha256: source for source in existing if source.sha256
+    }
+    created: list[str] = []
+    resolved: list[Citation] = []
+    for citation in note.citations:
+        source_id = citation.source_id
+        accessed = citation.accessed_at
+        title = citation.title
+        if not source_id and citation.url:
+            key = normalize_url(citation.url)
+            page = pages.get(key) or _page_by_url(pages, citation.url)
+            source = by_url.get(key)
+            if source is None and page is not None:
+                source = by_sha.get(str(page.get("sha256") or ""))
+            if source is None and page is None:
+                raise ToolError(
+                    f"La citazione {citation.url} non è stata letta in questo "
+                    "turno: apri la pagina prima di citarla"
+                )
+            if source is None:
+                source = editor.repos.sources.create(
+                    project_id,
+                    "web",
+                    title or str(page.get("title") or "") or citation.url,
+                    sha256=str(page.get("sha256") or "") or None,
+                    mime=str(page.get("mime") or "text/html"),
+                    status="ready",
+                    extracted_text=str(page.get("text") or ""),
+                    metadata={
+                        "url": page.get("url") if page else citation.url,
+                        "title": title or str(page.get("title") or ""),
+                        "accessed_at": (
+                            page.get("fetched_at") if page else citation.accessed_at
+                        ),
+                        "archived": True,
+                    },
+                )
+                created.append(source.id)
+                by_url[key] = source
+                if source.sha256:
+                    by_sha[source.sha256] = source
+            source_id = source.id
+            title = title or source.title
+            accessed = accessed or str(
+                (page or {}).get("fetched_at")
+                or source.metadata.get("accessed_at")
+                or ""
+            )
+            if not citation.excerpt and page is not None:
+                page_text = str(page.get("text") or "")
+                page_body = (
+                    extract_page(page_text, citation.page)
+                    if citation.page is not None
+                    else None
+                )
+                excerpt = (page_body or page_text).strip()[:240]
+                citation = Citation(
+                    title=title,
+                    url=citation.url,
+                    source_id=source_id,
+                    page=citation.page,
+                    excerpt=excerpt,
+                    accessed_at=accessed,
+                )
+        elif source_id:
+            source = editor.repos.sources.get(source_id)
+            title = title or (source.title if source else "")
+            if source is not None and not citation.excerpt:
+                body = extract_page(source.extracted_text or "", citation.page or 0)
+                if body:
+                    citation = Citation(
+                        title=title,
+                        url=citation.url,
+                        source_id=source_id,
+                        page=citation.page,
+                        excerpt=body.strip()[:240],
+                        accessed_at=accessed,
+                    )
+        resolved.append(
+            Citation(
+                title=title,
+                url=citation.url,
+                source_id=source_id,
+                page=citation.page,
+                excerpt=citation.excerpt,
+                accessed_at=accessed,
+            )
+        )
+    final = ResearchNote(
+        title=note.title,
+        abstract=note.abstract,
+        key_points=note.key_points,
+        citations=tuple(resolved),
+        query=note.query,
+        model=note.model,
+    )
+    note_source = editor.repos.sources.create(
+        project_id,
+        "research",
+        final.title,
+        mime="text/markdown",
+        status="ready",
+        extracted_text=final.markdown(),
+        metadata=final.metadata(),
+    )
+    created.append(note_source.id)
+    for source_id in created:
+        editor.brain.index_source(source_id)
+    return created
+
+
+def _archived_pages(meta: dict[str, Any]) -> dict[str, dict[str, Any]]:
+    raw = meta.get("research_pages")
+    if not isinstance(raw, dict):
+        return {}
+    pages: dict[str, dict[str, Any]] = {}
+    for key, value in raw.items():
+        if not isinstance(value, dict):
+            continue
+        pages[str(key)] = value
+        url = value.get("url")
+        if isinstance(url, str) and url:
+            pages[normalize_url(url)] = value
+    return pages
+
+
+def _page_by_url(
+    pages: dict[str, dict[str, Any]], url: str
+) -> dict[str, Any] | None:
+    key = normalize_url(url)
+    if key in pages:
+        return pages[key]
+    for page in pages.values():
+        candidate = page.get("url")
+        if isinstance(candidate, str) and normalize_url(candidate) == key:
+            return page
+    return None
 
 
 def _resolve_reference(
