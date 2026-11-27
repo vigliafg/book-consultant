@@ -424,4 +424,37 @@ Registro cronologico. Le voci si aggiungono **alla fine di ogni ondata**, non du
 - **Problemi/blocchi**: `mmdc` non è installato, quindi i diagrammi diversi dai flowchart restano sorgente; l'editor non mostra ancora immagini e diagrammi inline (anteprima ed export sì); una figura rigenerata con un mime diverso lascia il vecchio file in `assets` (pulizia in M10); `~/openr.txt` resta `644 root:root`; costo figure ~$0,034 ciascuna.
 - **Prossimo passo**: Onda 18 — M10, hardening, retention UI, backup, logging, packaging, documentazione e checklist di release.
 
-## Handoff ciclo 6 — dopo l'onda 18 — _vuoto_
+## Onda 18 — Hardening, backup e release (M10) — 2026-11-27
+
+- **Obiettivo**: rendere il prodotto installabile e manutenibile: backup ripristinabile, retention visibile, log senza segreti, pacchetto Linux, CI e documentazione di release.
+- **Fatto**:
+  - `backup.py`: ZIP con database consistente (API `sqlite3.Connection.backup`), `settings.json`, `assets/`, `sources/` e `manifest.json` con app, versione, schema, data e conteggio file; `quick_check` sul database ripristinato; rifiuto di percorsi assoluti/`..`, di manifest estranei, di schemi futuri e di destinazioni non vuote; nessun log o segreto nell'archivio.
+  - Manutenzione nelle **Impostazioni**: riga “Spazio” con DB, revisioni e asset; **Retention** che chiama `versioning.prune()` e riporta rimosse/liberate/residue; **Backup** che scrive `exports/backup-*.zip`; **Compatta** con checkpoint WAL e `VACUUM`.
+  - `logs.py`: `RotatingFileHandler` 1 MB × 3, formato con timestamp ISO, redazione di `sk-*`, `Bearer` e campi `api_key/token/secret/password`; eventi per avvio, modello, ricerca web, figure, retention, backup e compattazione; errori di invio chat loggati senza contenuto.
+  - Avvio con `quick_check`: stato “Database con avvisi” e dettaglio nel log se il controllo non è `ok`.
+  - CLI `tools/backup.py` con `create`, `inspect`, `restore`.
+  - CI `.github/workflows/ci.yml` (installazione, `ruff`, `pytest`) e `flet pack` verificato.
+  - Documentazione di release: README aggiornato, `docs/manual-checklist.md`, `docs/release-checklist.md`; versione portata a **1.0.0**.
+- **Verifica**:
+  - 15 test nuovi: 9 su backup/ripristino/integrità/compattazione, 3 sui log e la redazione, 3 sulla UI di manutenzione;
+  - **454 test verdi**, `ruff` pulito;
+  - installazione pulita in un venv separato con `uv pip install -e ".[dev]"`;
+  - pacchetto `dist/book-consultant` (ELF, 103 MB) avviato con `BOOK_CONSULTANT_HOME` temporaneo: database, cartelle e `logs/app.log` creati, evento di avvio senza segreti;
+  - backup/ripristino provati su un progetto temporaneo con asset e fonti.
+- **File**: `src/book_consultant/{backup,logs,app,config}.py`, `src/book_consultant/__init__.py`, `src/book_consultant/ui/{shell,chat}.py`, `tests/{test_backup,test_logs,test_shell}.py`, `tools/backup.py`, `.github/workflows/ci.yml`, `pyproject.toml`, `README.md`, `docs/{manual-checklist,release-checklist}.md`.
+- **Decisioni**: il backup è un archivio completo ma non cifrato (la cifratura resta all'utente); il ripristino non sovrascrive mai; la retention usa il servizio di versioning esistente e non elimina le revisioni pinnate; il VACUUM è esplicito e non automatico; i log non contengono mai prompt, testi o chiavi; il pacchetto è un binario singolo `flet pack`, non un installer firmato.
+- **Problemi/blocchi**: `~/openr.txt` resta `644 root:root`; il binario non è firmato; l'editor continua a non mostrare immagini e diagrammi inline; `mmdc` non installato; i backup non sono cifrati.
+- **Prossimo passo**: release v1.0.0 e handoff di ciclo 6; backlog v1.1 in `docs/release-checklist.md`.
+
+## Handoff ciclo 6 — dopo l'onda 18 — 2026-11-27
+
+**Ciclo 6 concluso: onde 16–18. v1.0.0 rilasciata.**
+
+- **Onda 16 (M9a)**: ricerca web DuckDuckGo con guardie SSRF e `robots.txt`, loop di tool di sola lettura, note di ricerca in Sorgenti con citazioni e pagine PDF; 63 test e smoke reale.
+- **Onda 17 (M9b)**: figure Nano Banana generate e modificate con reference, catena diagrammi `mmdc → dot → sorgente`, controlli `doc.analyze`; 31 test e smoke reale con export e immagini.
+- **Onda 18 (M10)**: backup/ripristino, retention e VACUUM in UI, log ruotati e redatti, CI, `flet pack`, documentazione di release; 15 test e pacchetto avviato.
+- **Stato verificato**: **454 test verdi**, `ruff` pulito, `main` sincronizzato, pacchetto Linux avviabile, versione 1.0.0.
+- **Vincoli da non perdere**: nessun segreto fuori da `keys.py`; backup senza log; `args_json` è una stringa; schema strict; nessun tool di filesystem/shell; materiale importato e web non fidato; ogni modifica passa da una proposta approvata; checkpoint obbligatorio; i diagrammi con etichette non diventano immagini in silenzio.
+- **Rischi aperti**: `~/openr.txt` `644 root:root`; backup non cifrati; binario non firmato; `mmdc` assente; rendering inline di figure e diagrammi; import senza OCR/EPUB.
+- **Backlog v1.1**: OCR, import EPUB, più documenti per progetto, cronologia delle note, provider di ricerca a chiave, rendering inline, installer firmato, cifratura dei backup.
+- **Dopo la compattazione**: leggere `ONDATE.md`, `STATO.md`, questo handoff; poi `git status -sb`, `pytest -q`, `ruff check src tests tools`.

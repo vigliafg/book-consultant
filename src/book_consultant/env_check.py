@@ -83,6 +83,7 @@ def collect_environment() -> list[Check]:
         _binary("google-chrome"),
         _binary("dot"),
         _binary("mmdc"),
+        _binary("pyinstaller"),
         _key(),
     ]
     checks.append(Check("model-text", "ok", DEFAULT_MODEL))

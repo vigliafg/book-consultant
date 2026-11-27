@@ -122,3 +122,51 @@ def test_toggle_image_generation_persists(tmp_path):
         assert page.updates > 0
     finally:
         shell.conn.close()
+
+
+def test_settings_dialog_offers_maintenance_actions(tmp_path):
+    shell, page, _settings = _shell(tmp_path)
+    try:
+        shell._open_settings(SimpleNamespace())
+
+        dialog = page.dialogs[0]
+        labels = [action.content for action in dialog.actions]
+        assert "Retention" in labels
+        assert "Backup" in labels
+        assert "Compatta" in labels
+        rows = [
+            control
+            for control in dialog.content.controls
+            if isinstance(control, ft.Row)
+            and control.controls
+            and isinstance(control.controls[0], ft.Text)
+        ]
+        assert {"Spazio", "Log"} <= {row.controls[0].value for row in rows}
+        assert "database" in shell._stats_text()
+    finally:
+        shell.conn.close()
+
+
+def test_backup_action_creates_a_zip_in_exports(tmp_path):
+    shell, page, _settings = _shell(tmp_path)
+    try:
+        shell._create_backup(SimpleNamespace())
+
+        backups = list(shell.paths.exports.glob("backup-*.zip"))
+        assert len(backups) == 1
+        assert backups[0].stat().st_size > 0
+        assert page.dialogs[-1].title.value == "Backup creato"
+    finally:
+        shell.conn.close()
+
+
+def test_retention_and_compaction_show_results(tmp_path):
+    shell, page, _settings = _shell(tmp_path)
+    try:
+        shell._apply_retention(SimpleNamespace())
+        assert page.dialogs[-1].title.value == "Retention applicata"
+
+        shell._compact_database(SimpleNamespace())
+        assert page.dialogs[-1].title.value == "Database compattato"
+    finally:
+        shell.conn.close()

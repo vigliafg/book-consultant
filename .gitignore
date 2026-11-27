@@ -12,6 +12,7 @@ htmlcov/
 # Flet / build
 build/
 dist/
+*.spec
 *.app
 *.exe
 *.msi

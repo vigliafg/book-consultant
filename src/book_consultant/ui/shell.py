@@ -2,11 +2,19 @@
 
 from __future__ import annotations
 
+import logging
 import sqlite3
+from datetime import datetime
 from pathlib import Path
 
 import flet as ft
 
+from ..backup import (
+    BackupError,
+    compact_database,
+    create_backup,
+    database_stats,
+)
 from ..config import (
     APP_NAME,
     APP_VERSION,
@@ -18,6 +26,7 @@ from ..config import (
 )
 from ..editor import EditorState
 from ..keys import key_source
+from ..logs import log_event
 from . import theme
 from .chat import ChatPanel
 from .editor import EditorView
@@ -58,6 +67,17 @@ def _short_path(path: Path) -> str:
         return "~/" + str(path.relative_to(Path.home()))
     except ValueError:
         return str(path)
+
+
+def _format_bytes(value: int) -> str:
+    size = float(max(0, value))
+    for unit in ("B", "KB", "MB", "GB"):
+        if size < 1024 or unit == "GB":
+            if unit == "B":
+                return f"{int(size)} B"
+            return f"{size:.1f} {unit}"
+        size /= 1024
+    return f"{size:.1f} GB"
 
 
 class Shell:
@@ -329,6 +349,8 @@ class Shell:
                         self._settings_row("Chiave", key_source()),
                         self._settings_row("Dati", str(self.paths.root)),
                         self._settings_row("Database", self.db_status),
+                        self._settings_row("Spazio", self._stats_text()),
+                        self._settings_row("Log", str(self.paths.logs)),
                         ft.Row(
                             controls=[
                                 ft.Text(
@@ -389,6 +411,18 @@ class Shell:
                 ),
                 actions=[
                     ft.TextButton(
+                        "Retention",
+                        on_click=self._apply_retention,
+                    ),
+                    ft.TextButton(
+                        "Backup",
+                        on_click=self._create_backup,
+                    ),
+                    ft.TextButton(
+                        "Compatta",
+                        on_click=self._compact_database,
+                    ),
+                    ft.TextButton(
                         "Chiudi",
                         on_click=lambda _: self.page.pop_dialog(),
                     ),
@@ -407,17 +441,24 @@ class Shell:
     def _toggle_web(self, e: ft.Event[ft.Switch]) -> None:
         self.settings.web_enabled = bool(e.control.value)
         save_settings(self.paths, self.settings)
+        log_event(logging.INFO, "ricerca web", enabled=self.settings.web_enabled)
         self.chat_panel.reload_provider()
         self.page.update()
 
     def _toggle_images(self, e: ft.Event[ft.Switch]) -> None:
         self.settings.image_generation = bool(e.control.value)
         save_settings(self.paths, self.settings)
+        log_event(
+            logging.INFO,
+            "generazione figure",
+            enabled=self.settings.image_generation,
+        )
         self.page.update()
 
     def _apply_model(self, model: str) -> None:
         self.settings.model = model
         save_settings(self.paths, self.settings)
+        log_event(logging.INFO, "modello cambiato", model=model)
         self.model_label.value = model
         contributor = self.settings.is_contributor_model
         color = theme.YELLOW if contributor else theme.GREEN
@@ -437,6 +478,122 @@ class Shell:
                 ft.Text(label, size=12, color=theme.MUTED, width=120),
                 ft.Text(value, size=12, selectable=True),
             ]
+        )
+
+    # --- manutenzione ---------------------------------------------------
+
+    def _stats_text(self) -> str:
+        try:
+            stats = database_stats(self.paths, self.conn)
+        except Exception:
+            return "non disponibile"
+        return (
+            f"{_format_bytes(stats.database_bytes)} database · "
+            f"{stats.revision_count} revisioni "
+            f"({_format_bytes(stats.revision_bytes)}) · "
+            f"asset {_format_bytes(stats.asset_bytes)}"
+        )
+
+    def _show_info(self, title: str, body: str) -> None:
+        self.page.pop_dialog()
+        self.page.show_dialog(
+            ft.AlertDialog(
+                title=ft.Text(title),
+                content=ft.Text(body, selectable=True),
+                actions=[
+                    ft.TextButton(
+                        "Chiudi",
+                        on_click=lambda _: self.page.pop_dialog(),
+                    )
+                ],
+            )
+        )
+        self.page.update()
+
+    def _apply_retention(self, _event: ft.Event[ft.Control]) -> None:
+        state = self.editor_view.state
+        self.page.pop_dialog()
+        if state is None or not state.is_open:
+            self._show_info(
+                "Retention", "Apri un progetto prima di applicare la retention."
+            )
+            return
+        try:
+            result = state.versioning.prune()
+        except Exception as exc:
+            self._show_info(
+                "Retention non applicata",
+                f"Il diradamento non è riuscito ({type(exc).__name__}).",
+            )
+            return
+        log_event(
+            logging.INFO,
+            "retention applicata",
+            deleted=result.deleted,
+            freed=result.bytes_freed,
+            remaining=result.remaining,
+        )
+        self._show_info(
+            "Retention applicata",
+            f"Rimosse {result.deleted} revisioni, liberati "
+            f"{_format_bytes(result.bytes_freed)}. Restano "
+            f"{result.remaining} revisioni "
+            f"({_format_bytes(result.remaining_bytes)}).",
+        )
+
+    def _create_backup(self, _event: ft.Event[ft.Control]) -> None:
+        self.page.pop_dialog()
+        stamp = datetime.now().strftime("%Y%m%d-%H%M%S")
+        destination = self.paths.exports / f"backup-{stamp}.zip"
+        try:
+            result = create_backup(self.paths, destination)
+        except BackupError as exc:
+            self._show_info("Backup non creato", str(exc))
+            return
+        except Exception as exc:
+            self._show_info(
+                "Backup non creato",
+                f"Errore durante il backup ({type(exc).__name__}).",
+            )
+            return
+        log_event(
+            logging.INFO,
+            "backup creato",
+            path=str(result.path),
+            bytes=result.bytes_written,
+            entries=result.entries,
+        )
+        self._show_info(
+            "Backup creato",
+            f"{result.path}\n{_format_bytes(result.bytes_written)} · "
+            f"{result.entries} file · schema {result.schema_version}",
+        )
+
+    def _compact_database(self, _event: ft.Event[ft.Control]) -> None:
+        self.page.pop_dialog()
+        if self.conn is None:
+            self._show_info(
+                "Compattazione", "Il database non è aperto."
+            )
+            return
+        try:
+            before = database_stats(self.paths, self.conn).database_bytes
+            after = compact_database(self.paths, self.conn)
+        except BackupError as exc:
+            self._show_info("Compattazione non riuscita", str(exc))
+            return
+        except Exception as exc:
+            self._show_info(
+                "Compattazione non riuscita",
+                f"Errore durante la compattazione "
+                f"({type(exc).__name__}).",
+            )
+            return
+        log_event(logging.INFO, "database compattato", before=before, after=after)
+        self._show_info(
+            "Database compattato",
+            f"Da {_format_bytes(before)} a {_format_bytes(after)} "
+            f"({_format_bytes(max(0, before - after))} liberati).",
         )
 
     def _toggle_theme(self, e: ft.Event[ft.Control]) -> None:

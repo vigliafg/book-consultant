@@ -20,6 +20,8 @@ pytest -q                     # test
 python tools/check_env.py     # ambiente, senza stampare la chiave
 flet run src/main.py          # app desktop
 python -m book_consultant     # equivalente, pacchetto installato in editable
+flet pack src/main.py -n book-consultant -y   # pacchetto Linux
+python tools/backup.py create                 # backup ZIP
 ```
 
 Setup da zero:
@@ -49,6 +51,8 @@ src/book_consultant/
   research/                     ricerca web: SSRF, fetch, DuckDuckGo, note, pagine PDF
   rendering/                    diagrammi Mermaid→DOT/PNG, immagini AI in assets/
   analysis.py                   controlli editoriali (sezioni, segnaposto, figure)
+  backup.py                     backup ZIP, ripristino, integrità, spazio, VACUUM
+  logs.py                       log ruotati con redazione di chiavi e token
   render.py                     blocchi → Markdown con frontmatter e indice
   exporters.py                  preflight e export MD/DOCX/PDF/EPUB/HTML
   llm/                          gateway, agenti, protocollo, contesto, orchestrator, tool, proposte
@@ -62,6 +66,7 @@ src/book_consultant/
   ui/export.py                  dialogo di export con formati e preflight
   ui/sources.py                 vista Sorgenti: file, pagine web e note di ricerca
 tools/check_env.py              CLI ambiente
+tools/backup.py                 backup, ispezione e ripristino da riga di comando
 spikes/                         sonde M0 (non codice applicativo)
 tests/                          pytest
 ```

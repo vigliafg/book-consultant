@@ -5,13 +5,13 @@
 ## Ora
 
 - **Fase**: implementazione, ciclo 6.
-- **Ultima ondata completata**: 17 (M9b, figure AI, diagrammi renderizzati, controlli dell'Editore).
-- **Prossima ondata**: **18 — M10, hardening, backup, packaging e release**.
+- **Ultima ondata completata**: 18 (M10, hardening, backup, logging, packaging e release).
+- **Prossima ondata**: nessuna — **v1.0.0 rilasciata**; il backlog v1.1 è in fondo al [release checklist](../release-checklist.md).
 - **Repository**: `https://github.com/vigliafg/book-consultant`, branch `main`.
-- **Codice applicativo**: shell Flet, database SQLite, repository tipizzati, versioning live, Second Brain, editor completo (indice, segnalibri, focus, contesto, chip), import di PDF/DOCX/HTML/MD/TXT con fonti, gateway OpenRouter, orchestrator con sessioni/protocollo/budget, cinque personalità con prompt e tool dedicati, tabelle/diagrammi/richieste immagine, outline, applicazione/rifiuto delle proposte, chat con streaming/sessioni/card, export MD/DOCX/PDF/EPUB/HTML con anteprima, ricerca web DuckDuckGo con guardie SSRF, note di ricerca in Sorgenti e citazioni con pagina, figure generate via API Images, diagrammi renderizzati con `mmdc`/`dot` e controlli editoriali `doc.analyze`.
+- **Codice applicativo**: shell Flet, database SQLite, repository tipizzati, versioning live, Second Brain, editor completo (indice, segnalibri, focus, contesto, chip), import di PDF/DOCX/HTML/MD/TXT con fonti, gateway OpenRouter, orchestrator con sessioni/protocollo/budget, cinque personalità con prompt e tool dedicati, tabelle/diagrammi/richieste immagine, outline, applicazione/rifiuto delle proposte, chat con streaming/sessioni/card, export MD/DOCX/PDF/EPUB/HTML con anteprima, ricerca web DuckDuckGo con guardie SSRF, note di ricerca in Sorgenti e citazioni con pagina, figure generate via API Images, diagrammi renderizzati con `mmdc`/`dot`, controlli editoriali `doc.analyze`, backup ZIP con ripristino, retention e compattazione in UI, log ruotati e redatti, CI e pacchetto Linux.
 - **Report**: [`docs/plans/spike-report.md`](../plans/spike-report.md) — esito GO con sei vincoli.
 - **Ciclo 5**: chiuso, handoff in [`DIARIO.md`](DIARIO.md).
-- **Ciclo 6**: in corso (onde 16–18); l'onda 17 ha chiuso figure, diagrammi e controlli.
+- **Ciclo 6**: chiuso (onde 16–18), handoff in [`DIARIO.md`](DIARIO.md).
 - **Ciclo 4**: chiuso, handoff in [`DIARIO.md`](DIARIO.md).
 - **Report**: [`docs/plans/spike-report.md`](../plans/spike-report.md) — esito GO con sei vincoli.
 - **Ciclo 3**: chiuso, handoff in [`DIARIO.md`](DIARIO.md).
@@ -19,7 +19,7 @@
 ## Ambiente
 
 - Python venv: `.venv/` con Python 3.12.13 (ignorato da git).
-- Pacchetto: installato in editable (`uv pip install -e . --no-deps`); comando `book-consultant` disponibile.
+- Pacchetto: installato in editable (`uv pip install -e . --no-deps`); comando `book-consultant` disponibile; versione 1.0.0; `pyinstaller` presente per `flet pack`.
 - Dati runtime: `~/.local/share/book-consultant/` (`BOOK_CONSULTANT_HOME` per override).
 - Flet: 1.1.4 (SDK, CLI, desktop, web); `flet-code-editor` 1.1.4.
 - Flutter: riportato da `flet --version` come 3.47.9; binario `flutter` non nel PATH; `flet test`/`flet build` non provati.
@@ -189,6 +189,17 @@
 - 31 test nuovi; **439 test verdi**; `ruff` pulito.
 - Smoke reale: flowchart 6.625 B con `dot`; export MD 321 B, DOCX 18 KB, PDF 21 KB, HTML 12 KB senza avvisi sui diagrammi; figura AI 1200×896 JPEG (139 KB, $0,0336) e variante con reference (147 KB, $0,0339).
 
+### Risultati dell'onda 18 (release)
+
+- `backup.py`: archivio ZIP con database copiato via API di backup SQLite, impostazioni, asset, fonti e manifest (versione, schema, data); integrità `quick_check`, ripristino solo in cartella nuova o vuota, rifiuto di percorsi insicuri e schemi futuri.
+- Manutenzione in **Impostazioni**: spazio occupato (DB, revisioni, asset), **Retention** con risultato, **Backup** in `exports/` e **Compatta** (checkpoint WAL + `VACUUM`).
+- `logs.py`: log ruotato 1 MB × 3 in `logs/app.log`, con redazione di chiavi, token e `Bearer`; avvio, cambio modello, ricerca web, figure, retention e backup sono registrati senza contenuti sensibili.
+- Avvio con `PRAGMA quick_check`: se il database è sospetto lo stato passa a “Database con avvisi” e il dettaglio va nel log.
+- CI GitHub Actions (installazione, `ruff`, `pytest`) e `flet pack` verificato: binario Linux di 103 MB che parte con un HOME temporaneo e crea DB, log e cartelle dati.
+- Documentazione: `README.md`, [`docs/manual-checklist.md`](../manual-checklist.md) e [`docs/release-checklist.md`](../release-checklist.md).
+- 15 test nuovi; **454 test verdi**; `ruff` pulito.
+- Verifica: installazione pulita in un venv separato; pacchetto avviato; backup e ripristino provati su un progetto reale temporaneo.
+
 ### Da M0 (vincolanti)
 
 - Solo sezioni espanse renderizzate; al massimo ~100 blocchi vivi per sezione.
@@ -222,7 +233,9 @@
 | Citazione web non letta | mitigato | La proposta è rifiutata se l'URL non è stato aperto nel turno e non è già una fonte approvata |
 | Citazione senza titolo | mitigato | Il titolo è ricavato dalla pagina o dall'URL al momento dell'applicazione |
 | DNS rebinding tra validazione e connessione | noto | La risoluzione è controllata prima della richiesta; una difesa completa richiede il pinning dell'IP nel transport |
-| Vista Sorgenti verificata solo con test | noto | Controllo a schermo manuale in M10, insieme a `flet build` |
+| Backup non cifrato | noto | Il ZIP è leggibile: va conservato in un luogo sicuro o cifrato esternamente |
+| Pacchetto Linux non firmato | noto | Binario PyInstaller da 103 MB; firma e installer in v1.1 |
+| Vista Sorgenti verificata con test e a schermo | chiuso | Controllo manuale nella checklist; `flet build` non serve, `flet pack` verificato |
 | PDF dipende da LaTeX | mitigato | Preflight: PDF disabilitato senza `lualatex`/`pdflatex`, gli altri formati restano |
 | `flet test` non disponibile nella CLI 1.1.4 | noto | Verifica UI manuale con screenshot; `flet build` in M10 |
 | "Modifica" di una proposta precompila il composer | noto | L'agente produce una nuova proposta; l'editing in-place arriva se serve |
@@ -266,6 +279,14 @@ python tools/smoke_research.py --llm       # anche un turno reale del Ricercator
 # smoke rendering: diagrammi con dot, export, figure AI
 python tools/smoke_rendering.py
 python tools/smoke_rendering.py --images   # genera e modifica una figura (a pagamento)
+
+# backup, ispezione e ripristino
+python tools/backup.py create
+python tools/backup.py inspect backup.zip
+python tools/backup.py restore backup.zip /tmp/opencode/ripristino
+
+# pacchetto Linux
+flet pack src/main.py -n book-consultant -y
 ```
 
 ## Handoff per la compattazione

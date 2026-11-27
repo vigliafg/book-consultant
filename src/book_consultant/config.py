@@ -10,7 +10,7 @@ from typing import Any
 
 APP_NAME = "Book Consultant"
 APP_SLUG = "book-consultant"
-APP_VERSION = "0.1.0"
+APP_VERSION = "1.0.0"
 
 OPENROUTER_BASE_URL = "https://openrouter.ai/api/v1"
 DEFAULT_MODEL = "meta/muse-spark-1.3-contributor"

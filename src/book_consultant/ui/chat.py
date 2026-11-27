@@ -5,6 +5,7 @@ from __future__ import annotations
 import asyncio
 import contextlib
 import json
+import logging
 import time
 from collections.abc import Callable
 from datetime import datetime
@@ -30,6 +31,7 @@ from ..llm.client import ProviderConfig
 from ..llm.errors import GatewayError, MissingKeyError
 from ..llm.proposals import ProposalError
 from ..llm.tools import ToolError
+from ..logs import log_event, redact
 from ..models import Message, Session
 from ..rendering.images import ImageGenerator, reference_data_url, store_image
 from ..repo import Conflict, ValidationError
@@ -554,6 +556,12 @@ class ChatPanel:
             if isinstance(exc, MissingKeyError):
                 self._orchestrator = None
             self._error = _friendly_error(exc)
+            log_event(
+                logging.WARNING,
+                "invio non riuscito",
+                error=type(exc).__name__,
+                detail=redact(str(exc)),
+            )
             return None
         finally:
             self._running = False
