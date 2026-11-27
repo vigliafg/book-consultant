@@ -19,6 +19,7 @@ from .config import AppPaths
 from .editor import EditorState
 from .models import Revision
 from .render import RenderOptions, render_document, render_warnings
+from .rendering.mermaid import render_document_diagrams
 from .repo import ValidationError
 
 FORMAT_LABELS = {
@@ -143,6 +144,9 @@ def export_document(
         destination = destination.with_suffix(FORMAT_SUFFIX[fmt])
     destination.parent.mkdir(parents=True, exist_ok=True)
 
+    diagram_report = render_document_diagrams(
+        state, paths.assets, which=which
+    )
     markdown = render_document(
         state,
         RenderOptions(
@@ -150,7 +154,7 @@ def export_document(
             include_toc=options.include_toc and fmt == "md",
         ),
     )
-    warnings = list(render_warnings(state))
+    warnings = [*diagram_report.warnings, *render_warnings(state)]
     if fmt == "md":
         _copy_assets(paths, destination.parent)
         destination.write_text(markdown, encoding="utf-8")
@@ -239,6 +243,10 @@ def _copy_assets(paths: AppPaths, target_parent: Path) -> None:
     if not source.exists():
         return
     destination = target_parent / "assets"
+    resolved_source = source.resolve()
+    resolved_target = destination.resolve()
+    if resolved_source == resolved_target or resolved_source in resolved_target.parents:
+        return
     destination.mkdir(parents=True, exist_ok=True)
     shutil.copytree(source, destination, dirs_exist_ok=True)
 

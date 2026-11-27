@@ -31,6 +31,7 @@ from ..llm.errors import GatewayError, MissingKeyError
 from ..llm.proposals import ProposalError
 from ..llm.tools import ToolError
 from ..models import Message, Session
+from ..rendering.images import ImageGenerator, reference_data_url, store_image
 from ..repo import Conflict, ValidationError
 from ..research import DuckDuckGoProvider, ResearchRuntime, ResearchSearch, WebFetcher
 from . import theme
@@ -896,8 +897,9 @@ class ChatPanel:
         state = self.state
         if state is None:
             return
+        result = None
         try:
-            apply_proposal(state, message_id)
+            result = apply_proposal(state, message_id)
         except Exception as exc:
             self._error = _friendly_error(exc)
         else:
@@ -906,6 +908,77 @@ class ChatPanel:
         self._refresh_sessions()
         self._reload_messages(update=False)
         self.editor_view.refresh()
+        self._update()
+        if result is not None:
+            pending = self._pending_images(result.changed_block_ids)
+            if pending and self.settings.image_generation:
+                self._notice = "Generazione delle figure in corso…"
+                self._update()
+                self.page.run_task(self._generate_images, pending)
+
+    def _pending_images(self, block_ids: tuple[str, ...]) -> list[str]:
+        state = self.state
+        if state is None:
+            return []
+        pending: list[str] = []
+        for block_id in block_ids:
+            block = state.repos.blocks.get(block_id)
+            if (
+                block is not None
+                and block.type == "image"
+                and str(block.attrs.get("status") or "") == "requested"
+            ):
+                pending.append(block_id)
+        return pending
+
+    async def _generate_images(self, block_ids: list[str]) -> None:
+        state = self.state
+        if state is None:
+            return
+        generator = ImageGenerator(model=self.settings.image_model)
+        if not generator.has_key:
+            self._notice = (
+                "Figura non generata: chiave OpenRouter assente."
+            )
+            self._update()
+            return
+        errors: list[str] = []
+        done = 0
+        for block_id in block_ids:
+            block = state.repos.blocks.get(block_id)
+            if block is None or block.type != "image":
+                continue
+            attrs = block.attrs
+            if str(attrs.get("status") or "") != "requested":
+                continue
+            references: list[str] = []
+            for asset_id in attrs.get("references") or []:
+                try:
+                    references.append(
+                        reference_data_url(
+                            state, self.editor_view.paths, str(asset_id)
+                        )
+                    )
+                except Exception as exc:  # asset mancante: si prosegue
+                    errors.append(_friendly_error(exc))
+            try:
+                image = await generator.agenerate(
+                    str(attrs.get("prompt") or block.text),
+                    aspect_ratio=str(attrs.get("aspect_ratio") or "1:1"),
+                    references=references,
+                )
+                store_image(state, block, image, self.editor_view.paths)
+                done += 1
+            except Exception as exc:
+                errors.append(_friendly_error(exc))
+        if done:
+            self._notice = (
+                f"{done} figura generata." if done == 1 else f"{done} figure generate."
+            )
+        if errors:
+            self._notice = "; ".join(dict.fromkeys(errors))
+        self.editor_view.refresh()
+        self._reload_messages(update=False)
         self._update()
 
     def _reject(self, message_id: str) -> None:

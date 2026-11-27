@@ -88,6 +88,7 @@ class Settings:
     retention_max_bytes: int = 500 * 1024 * 1024
     web_enabled: bool = True
     search_provider: str = "duckduckgo"
+    image_generation: bool = True
     extra: dict[str, Any] = field(default_factory=dict)
 
     @property

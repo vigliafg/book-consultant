@@ -272,3 +272,23 @@ def test_default_export_path_slug(tmp_path):
 
     assert default_export_path(paths, "Il metodo!", "md").name == "il-metodo.md"
     assert default_export_path(paths, "", "docx").name == "documento.docx"
+
+
+def test_export_inside_the_data_dir_does_not_copy_assets_into_itself(tmp_path):
+    conn, state, paths = _state(tmp_path, "inside.db")
+    try:
+        (paths.assets / "figura.png").write_bytes(b"png")
+        destination = paths.root / "dentro.md"
+
+        result = export_document(
+            state,
+            paths,
+            destination,
+            ExportOptions(format="md"),
+            preflight=_preflight_all(),
+        )
+
+        assert result.path == destination
+        assert destination.exists()
+    finally:
+        conn.close()

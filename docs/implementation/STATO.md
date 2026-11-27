@@ -5,13 +5,13 @@
 ## Ora
 
 - **Fase**: implementazione, ciclo 6.
-- **Ultima ondata completata**: 16 (M9a, ricerca web, note in Sorgenti, citazioni PDF, SSRF).
-- **Prossima ondata**: **17 — M9b, immagini Nano Banana, Mermaid `mmdc`/`dot`, controlli globali dell'Editore**.
+- **Ultima ondata completata**: 17 (M9b, figure AI, diagrammi renderizzati, controlli dell'Editore).
+- **Prossima ondata**: **18 — M10, hardening, backup, packaging e release**.
 - **Repository**: `https://github.com/vigliafg/book-consultant`, branch `main`.
-- **Codice applicativo**: shell Flet, database SQLite, repository tipizzati, versioning live, Second Brain, editor completo (indice, segnalibri, focus, contesto, chip), import di PDF/DOCX/HTML/MD/TXT con fonti, gateway OpenRouter, orchestrator con sessioni/protocollo/budget, cinque personalità con prompt e tool dedicati, tabelle/diagrammi/richieste immagine, outline, applicazione/rifiuto delle proposte, chat con streaming/sessioni/card, export MD/DOCX/PDF/EPUB/HTML con anteprima, ricerca web DuckDuckGo con guardie SSRF, note di ricerca in Sorgenti e citazioni con pagina.
+- **Codice applicativo**: shell Flet, database SQLite, repository tipizzati, versioning live, Second Brain, editor completo (indice, segnalibri, focus, contesto, chip), import di PDF/DOCX/HTML/MD/TXT con fonti, gateway OpenRouter, orchestrator con sessioni/protocollo/budget, cinque personalità con prompt e tool dedicati, tabelle/diagrammi/richieste immagine, outline, applicazione/rifiuto delle proposte, chat con streaming/sessioni/card, export MD/DOCX/PDF/EPUB/HTML con anteprima, ricerca web DuckDuckGo con guardie SSRF, note di ricerca in Sorgenti e citazioni con pagina, figure generate via API Images, diagrammi renderizzati con `mmdc`/`dot` e controlli editoriali `doc.analyze`.
 - **Report**: [`docs/plans/spike-report.md`](../plans/spike-report.md) — esito GO con sei vincoli.
 - **Ciclo 5**: chiuso, handoff in [`DIARIO.md`](DIARIO.md).
-- **Ciclo 6**: in corso (onde 16–18); l'onda 16 ha chiuso la ricerca web.
+- **Ciclo 6**: in corso (onde 16–18); l'onda 17 ha chiuso figure, diagrammi e controlli.
 - **Ciclo 4**: chiuso, handoff in [`DIARIO.md`](DIARIO.md).
 - **Report**: [`docs/plans/spike-report.md`](../plans/spike-report.md) — esito GO con sei vincoli.
 - **Ciclo 3**: chiuso, handoff in [`DIARIO.md`](DIARIO.md).
@@ -66,6 +66,9 @@
 - Anteprima come vista dedicata (`ui/preview.py`) e dialogo di export (`ui/export.py`); i formati non disponibili sono esclusi dal menu e spiegati, non falliscono a sorpresa.
 - Ricerca web solo per il Ricercatore: `web.search`/`web.fetch` sono tool di sola lettura eseguiti in un loop limitato (2 giri, 6 chiamate) prima della risposta finale; i risultati rientrano nel prompt delimitati come materiale non fidato. Guardie SSRF e `robots.txt` sono sempre attive; i provider a chiave restano spenti.
 - Note di ricerca senza tabella dedicata: `sources.kind='research'` con Markdown e citazioni nei metadata; le pagine citate diventano `sources` (`kind='web'`) solo all'approvazione, con hash, data e testo archiviato. Una citazione senza titolo usa il titolo della pagina o l'URL.
+- Diagrammi con catena esplicita `mmdc → dot → sorgente`: i flowchart convertibili diventano PNG in `assets/diagrams` e l'export li incorpora; tutto il resto resta sorgente Mermaid con avviso, mai un'immagine muta.
+- Figure via API Images: generazione solo dopo l'approvazione della proposta, salvataggio immediato in `assets/figures` con asset, hash e dimensioni; la modifica usa `input_references` con gli asset già presenti. Lo switch “Generazione figure” evita la spesa.
+- Controlli editoriali in `analysis.py`: funzioni pure più il tool di sola lettura `doc.analyze` per Editore e Assistente; il report ha gravità, sezione, blocco ed estratto, e le azioni proposte sono derivate dai codici trovati.
 
 ### Risultati del ciclo 1
 
@@ -176,6 +179,16 @@
 - 63 test nuovi; **408 test verdi**; `ruff` pulito.
 - Smoke reale: 5 risultati DuckDuckGo, 3 pagine lette (457 KB, 186 KB, 103 KB), nota con 3 citazioni e 4 fonti create; turno reale del Ricercatore con `web.search` + 3 `web.fetch`, protocollo ok e proposta `research.note` applicata.
 
+### Risultati dell'onda 17 (figure, diagrammi, controlli)
+
+- `rendering/mermaid.py`: catena `mmdc → dot → sorgente`; conversione dei flowchart Mermaid in DOT (nodi, forme, direzione, archi etichettati), timeout e nessun fallback silenzioso. I diagrammi convertibili diventano PNG in `assets/diagrams` e l'export li incorpora; gli altri restano sorgente con avviso.
+- `rendering/images.py`: API Images di OpenRouter (`/api/v1/images`), modello `google/gemini-3.1-flash-lite-image`, 1K, `n: 1`, `input_references` 0–14, `b64_json`; errori 401/402/403/429/5xx mappati; figure salvate in `assets/figures` con asset, sha256, dimensioni e metadati; modifica con immagini di riferimento.
+- Applicazione delle proposte immagine: il blocco nasce `requested`, la chat genera la figura in un task asincrono e aggiorna blocco, asset ed editor; lo switch “Generazione figure” disattiva la spesa.
+- `analysis.py` + tool `doc.analyze`: controlli su sezioni vuote e duplicate, segnaposto TODO, parole ripetute, parentesi, paragrafi lunghi, figure senza file/didascalia/alt, diagrammi senza titolo e tabelle senza didascalia; report in Markdown con gravità e riferimenti.
+- Export: i diagrammi renderizzati entrano in MD/DOCX/PDF/HTML; la copia degli asset non può più copiare una cartella dentro se stessa.
+- 31 test nuovi; **439 test verdi**; `ruff` pulito.
+- Smoke reale: flowchart 6.625 B con `dot`; export MD 321 B, DOCX 18 KB, PDF 21 KB, HTML 12 KB senza avvisi sui diagrammi; figura AI 1200×896 JPEG (139 KB, $0,0336) e variante con reference (147 KB, $0,0339).
+
 ### Da M0 (vincolanti)
 
 - Solo sezioni espanse renderizzate; al massimo ~100 blocchi vivi per sezione.
@@ -191,19 +204,19 @@
 |---|---|---|
 | `~/openr.txt` è `644 root:root` | aperto | `sudo chown $USER:$USER ~/openr.txt && chmod 600 ~/openr.txt` |
 | `flet mcp` assente nella CLI 1.1.4 | noto | Non blocca; valutare un server MCP separato solo se serve |
-| `mmdc` non installato | noto | Installare in M9; `dot` già disponibile |
+| `mmdc` non installato | noto | Fallback `dot` per i flowchart; gli altri diagrammi restano sorgente finché `mmdc` non c'è |
 | `flet test`/`flet build` non provati | noto | Provare in M10, o prima se serve |
 | Contributor: prompt/output usati da Meta | accettato | Avviso UI + switch al modello standard |
-| Immagini 1K per la stampa | noto | Modello superiore per singola figura in M9 |
+| Immagini 1K per la stampa | noto | Il modello è 1K; per una figura di copertina serve un modello superiore |
 | Latenza LLM 8–13 s | mitigato | Streaming, indicatore attività, contesto mirato; smoke M5a a 3,17 s su risposta breve |
 | Variabilità del modello sul protocollo JSON | mitigato | Schema strict, un repair, fallback testuale; smoke M5b con azione e hash corretti |
 | Proposta applicata su testo cambiato | mitigato | `expected_hash` + `base_revision`; la proposta è marcata obsoleta prima di M6 |
 | Applicazione multi-azione non atomica | noto | Tutte le precondizioni sono verificate prima; valutare una transazione unica in M6b/M10 |
-| Immagini richieste ma non ancora generate | noto | `proposal.image` salva prompt/alt/caption con stato `requested`; generazione in M9 |
+| Costo delle figure | mitigato | Circa $0,034 per figura 1K; la generazione parte solo dopo l'approvazione e lo switch nelle impostazioni la disattiva |
 | Azioni di lettura non eseguite in un loop | noto | `editor.context` viene filtrato e il contesto utile è già nel prompt; loop di tool in M9 |
 | `proposal.outline` tratta un ID sconosciuto come nuova sezione | noto | Gli ID temporanei sono risolti; genitori/ancore sconosciuti sono rifiutati; la proposta va approvata |
-| Tabella, diagramma e figura non hanno ancora un rendering dedicato | noto | I dati sono persistiti; rendering in M9 |
-| Diagrammi esportati come sorgente Mermaid | noto | `mmdc` in M9b; l'export avvisa e non produce immagini rotte |
+| L'editor non mostra immagini e diagrammi inline | noto | Anteprima ed export sì; il blocco resta testo/sorgente finché M10 non porta il rendering dedicato |
+| Diagrammi non convertibili in DOT | noto | Restano sorgente con avviso esplicito; nessuna immagine rotta |
 | Provider di ricerca a chiave non implementati | noto | Interfaccia `SearchProvider` pronta; Tavily/Brave/Serper arrivano solo se serviranno |
 | PDF da URL non supportato | noto | Il fetch accetta HTML e testo; i PDF si importano da file |
 | Citazione web non letta | mitigato | La proposta è rifiutata se l'URL non è stato aperto nel turno e non è già una fonte approvata |
@@ -249,6 +262,10 @@ python tools/smoke_gateway.py --standard   # modello non-Contributor
 # smoke ricerca web: DuckDuckGo, fetch, nota con citazioni
 python tools/smoke_research.py
 python tools/smoke_research.py --llm       # anche un turno reale del Ricercatore
+
+# smoke rendering: diagrammi con dot, export, figure AI
+python tools/smoke_rendering.py
+python tools/smoke_rendering.py --images   # genera e modifica una figura (a pagamento)
 ```
 
 ## Handoff per la compattazione

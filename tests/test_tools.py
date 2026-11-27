@@ -35,6 +35,7 @@ def test_registry_contains_tools_with_strict_args():
         "sources.search",
         "sources.read",
         "research.note",
+        "doc.analyze",
     }
     for spec in TOOLS.values():
         assert spec.args_schema["type"] == "object"

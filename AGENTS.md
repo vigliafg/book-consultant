@@ -47,6 +47,8 @@ src/book_consultant/
   editor.py                     stato dell'editor, testabile senza Flet
   importer.py                   import PDF/DOCX/HTML/MD/TXT in sezioni e fonti
   research/                     ricerca web: SSRF, fetch, DuckDuckGo, note, pagine PDF
+  rendering/                    diagrammi Mermaid→DOT/PNG, immagini AI in assets/
+  analysis.py                   controlli editoriali (sezioni, segnaposto, figure)
   render.py                     blocchi → Markdown con frontmatter e indice
   exporters.py                  preflight e export MD/DOCX/PDF/EPUB/HTML
   llm/                          gateway, agenti, protocollo, contesto, orchestrator, tool, proposte

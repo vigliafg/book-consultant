@@ -169,6 +169,8 @@ Sei l'Illustratore: ti occupi di tabelle, diagrammi e figure.
         ),
         prompt="""\
 Sei l'Editore: analizzi l'intero documento e lo porti alla versione finale.
+- Parti da doc.analyze: il report elenca sezioni vuote, segnaposto, ripetizioni,
+  figure e diagrammi da sistemare. Usa scope=section per approfondire.
 - Controlla terminologia, tono, ripetizioni, transizioni, coerenza con
   l'indice, promesse non mantenute e passaggi che non reggono.
 - Rispondi con un report breve e strutturato: Sintesi, Problemi per sezione,

@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+from types import SimpleNamespace
+
 import flet as ft
 
 from book_consultant.config import STANDARD_MODEL, Settings, app_paths
@@ -105,5 +107,18 @@ def test_export_action_opens_the_dialog(tmp_path):
         dialog = page.dialogs[0]
         assert isinstance(dialog, ft.AlertDialog)
         assert dialog.title.value == "Esporta documento"
+    finally:
+        shell.conn.close()
+
+
+def test_toggle_image_generation_persists(tmp_path):
+    shell, page, settings = _shell(tmp_path)
+    try:
+        assert settings.image_generation is True
+
+        shell._toggle_images(SimpleNamespace(control=SimpleNamespace(value=False)))
+
+        assert settings.image_generation is False
+        assert page.updates > 0
     finally:
         shell.conn.close()

@@ -268,6 +268,15 @@ RESEARCH_NOTE_ARGS = {
     "additionalProperties": False,
 }
 
+ANALYZE_ARGS = {
+    "type": "object",
+    "properties": {
+        "scope": {"type": "string", "enum": ["all", "section"]},
+        "section_id": REFERENCE_SCHEMA,
+    },
+    "additionalProperties": False,
+}
+
 
 @dataclass(frozen=True)
 class ToolSpec:
@@ -416,6 +425,17 @@ TOOLS: dict[str, ToolSpec] = {
         args_schema=RESEARCH_NOTE_ARGS,
         mutating=True,
     ),
+    "doc.analyze": ToolSpec(
+        name="doc.analyze",
+        description=(
+            "Esegue i controlli di coerenza del documento (sezioni vuote, "
+            "segnaposto, ripetizioni, figure e diagrammi) e restituisce un "
+            "report con gravità e riferimenti. Usa scope=section con "
+            "section_id per una sola sezione."
+        ),
+        args_schema=ANALYZE_ARGS,
+        mutating=False,
+    ),
 }
 
 WEB_TOOL_NAMES = frozenset({"web.search", "web.fetch"})
@@ -445,7 +465,7 @@ PERMISSIONS: dict[str, frozenset[str]] = {
         }
     ),
     "editore": frozenset(
-        {"editor.context", "proposal.rewrite", "proposal.section"}
+        {"editor.context", "proposal.rewrite", "proposal.section", "doc.analyze"}
     ),
 }
 
@@ -554,6 +574,10 @@ def _validate_semantics(tool: str, args: Mapping[str, Any]) -> None:
             note_from_action(dict(args)).validate()
         except NoteError as exc:
             raise ToolError(str(exc)) from exc
+    if tool == "doc.analyze" and args.get("scope") == "section" and not args.get(
+        "section_id"
+    ):
+        raise ToolError("scope=section richiede section_id")
 
 
 def validate_value(value: Any, schema: Mapping[str, Any], path: str) -> None:

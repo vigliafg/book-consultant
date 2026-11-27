@@ -402,4 +402,26 @@ Registro cronologico. Le voci si aggiungono **alla fine di ogni ondata**, non du
 - **Problemi/blocchi**: il PDF da URL non è supportato (solo HTML/testo); il modello ha proposto citazioni senza titolo e la validazione le ha respinte: lo schema ora lo consente e il titolo viene ricavato; una citazione con URL mai letto nel turno viene rifiutata all'applicazione; `~/openr.txt` resta `644 root:root`; la verifica a schermo della vista Sorgenti è coperta dai test ma non da uno screenshot.
 - **Prossimo passo**: Onda 17 — M9b, immagini Nano Banana, rendering Mermaid (`mmdc`/`dot`), controlli globali dell'Editore.
 
+## Onda 17 — Figure AI, diagrammi e controlli dell'Editore (M9b) — 2026-11-27
+
+- **Obiettivo**: chiudere il rendering — figure generate e modificabili, diagrammi renderizzati con fallback esplicito, analisi globale del documento — senza perdere la regola “niente immagini mute”.
+- **Fatto**:
+  - `rendering/mermaid.py`: conversione dei flowchart Mermaid in DOT (direzione, nodi `[]`/`()`/`{}`, archi con etichetta, `subgraph` e diagrammi non flowchart rifiutati) e catena `mmdc → dot → sorgente`; i diagrammi convertibili diventano PNG in `assets/diagrams`, gli altri restano sorgente con avviso.
+  - `render.py` ed `exporters.py`: un diagramma con `rendered_path` diventa `![titolo](assets/diagrams/…)`; l'export renderizza prima di produrre Markdown e incorpora le immagini in MD/DOCX/PDF/HTML. La copia degli asset non può più copiare una cartella dentro se stessa.
+  - `rendering/images.py`: API Images di OpenRouter (`POST /api/v1/images`), modello `google/gemini-3.1-flash-lite-image`, 1K, `n: 1`, ratio fra i 14 ammessi, `input_references` 0–14, `b64_json`; dimensioni PNG/JPEG lette dai byte; errori 401/402/403/429/5xx mappati; salvataggio atomico in `assets/figures`, asset con hash e metadati, blocco `ready` con `asset_id`/`rel_path`.
+  - `ui/chat.py`: dopo l'applicazione di una proposta con figure, la generazione parte in un task asincrono (`page.run_task`), aggiorna blocco, asset ed editor; gli errori diventano un avviso e non bloccano il documento.
+  - `ui/shell.py`: switch “Generazione figure” con persistenza; accanto lo switch della ricerca web.
+  - `analysis.py`: controlli su sezioni vuote/duplicate/senza titolo, blocchi vuoti, TODO/TBD, segnaposto, parole ripetute, parentesi, paragrafi lunghi, figure senza file/didascalia/alt, diagrammi senza titolo o solo sorgente, tabelle senza didascalia; report con sintesi, problemi per sezione e azioni proposte.
+  - `research/runtime.py`: `doc.analyze` è un tool di lettura (Editore e Assistente) eseguito nel loop già esistente; il prompt dell'Editore parte dal report.
+  - `tools/smoke_rendering.py`: smoke dei diagrammi e degli export, con `--images` per generazione e modifica reali.
+- **Verifica**:
+  - 31 test nuovi: 8 su conversione e fallback Mermaid, 13 su API immagini, salvataggio e riuso degli asset, 5 sui controlli, 3 sulla UI delle figure, 1 sul toggle, 1 sulla copia asset;
+  - **438 test verdi**, `ruff` pulito;
+  - smoke reale: flowchart renderizzato con `dot` (6.625 B); export MD 321 B, DOCX 18 KB, PDF 21 KB, HTML 12 KB con avvisi solo per la figura ancora richiesta;
+  - smoke immagini: JPEG 1200×896 da 139 KB ($0,0336) e variante con reference da 147 KB ($0,0339), entrambe salvate come asset.
+- **File**: `src/book_consultant/rendering/{__init__,mermaid,images}.py`, `src/book_consultant/analysis.py`, `src/book_consultant/{render,exporters,config}.py`, `src/book_consultant/llm/{tools,agents}.py`, `src/book_consultant/research/runtime.py`, `src/book_consultant/ui/{chat,shell}.py`, `tests/{test_mermaid,test_images,test_images_ui,test_editor_checks}.py`, `tests/{test_exporters,test_shell,test_tools}.py`, `tools/smoke_rendering.py`.
+- **Decisioni**: la catena dei diagrammi è esplicita e conservativa — solo i flowchart convertibili diventano immagini, tutto il resto resta sorgente con avviso; `mmdc` non installato non è un errore, il fallback `dot` è verificato; le figure si generano solo dopo l'approvazione e possono essere disattivate; il modello restituisce JPEG e il salvataggio usa l'estensione del mime; `doc.analyze` è sola lettura e non crea proposte.
+- **Problemi/blocchi**: `mmdc` non è installato, quindi i diagrammi diversi dai flowchart restano sorgente; l'editor non mostra ancora immagini e diagrammi inline (anteprima ed export sì); una figura rigenerata con un mime diverso lascia il vecchio file in `assets` (pulizia in M10); `~/openr.txt` resta `644 root:root`; costo figure ~$0,034 ciascuna.
+- **Prossimo passo**: Onda 18 — M10, hardening, retention UI, backup, logging, packaging, documentazione e checklist di release.
+
 ## Handoff ciclo 6 — dopo l'onda 18 — _vuoto_

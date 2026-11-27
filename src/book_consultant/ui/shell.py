@@ -350,6 +350,27 @@ class Shell:
                             ],
                             vertical_alignment=ft.CrossAxisAlignment.CENTER,
                         ),
+                        ft.Row(
+                            controls=[
+                                ft.Text(
+                                    "Generazione figure",
+                                    size=12,
+                                    color=theme.MUTED,
+                                    width=120,
+                                ),
+                                ft.Switch(
+                                    value=self.settings.image_generation,
+                                    on_change=self._toggle_images,
+                                ),
+                                ft.Text(
+                                    self.settings.image_model,
+                                    size=11,
+                                    color=theme.MUTED,
+                                    expand=True,
+                                ),
+                            ],
+                            vertical_alignment=ft.CrossAxisAlignment.CENTER,
+                        ),
                         ft.Text(
                             "La ricerca web legge solo pagine pubbliche con "
                             "protezioni SSRF, rispetta robots.txt e non salva "
@@ -387,6 +408,11 @@ class Shell:
         self.settings.web_enabled = bool(e.control.value)
         save_settings(self.paths, self.settings)
         self.chat_panel.reload_provider()
+        self.page.update()
+
+    def _toggle_images(self, e: ft.Event[ft.Switch]) -> None:
+        self.settings.image_generation = bool(e.control.value)
+        save_settings(self.paths, self.settings)
         self.page.update()
 
     def _apply_model(self, model: str) -> None:

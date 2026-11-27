@@ -85,10 +85,14 @@ def render_block(
         title = str(block.attrs.get("title") or "").strip()
         caption = str(block.attrs.get("caption") or "").strip()
         source = text.strip()
+        rendered_path = str(block.attrs.get("rendered_path") or "").strip()
         parts: list[str] = []
         if title:
             parts.append(f"**{title}**")
-        if source:
+        if rendered_path:
+            reference = f"{asset_prefix.rstrip('/')}/{rendered_path.lstrip('/')}"
+            parts.append(f"![{title or 'Diagramma'}]({reference})")
+        elif source:
             parts.append(f"```mermaid\n{source}\n```")
         if caption:
             parts.append(f"*{caption}*")
@@ -179,10 +183,15 @@ def render_warnings(state: EditorState) -> tuple[str, ...]:
         return ()
     blocks = state.repos.blocks.list_for_document(state.document.id)
     warnings: list[str] = []
-    if any(block.type == "diagram" and block.text.strip() for block in blocks):
+    if any(
+        block.type == "diagram"
+        and block.text.strip()
+        and not str(block.attrs.get("rendered_path") or "").strip()
+        for block in blocks
+    ):
         warnings.append(
-            "I diagrammi Mermaid restano sorgente finché mmdc non è "
-            "disponibile: saranno esportati come codice, non come immagine."
+            "I diagrammi senza immagine restano sorgente Mermaid: saranno "
+            "esportati come codice, non come figura."
         )
     if any(
         block.type == "image"

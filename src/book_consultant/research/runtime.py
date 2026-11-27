@@ -8,8 +8,10 @@ stato costruito con le guardie SSRF. Le fonti locali funzionano sempre.
 from __future__ import annotations
 
 from dataclasses import dataclass
+from types import SimpleNamespace
 from typing import Any
 
+from ..analysis import render_report, run_checks
 from ..brain import Brain
 from ..repo import NotFound
 from .fetch import FetchedPage, FetchError, WebFetcher
@@ -18,7 +20,13 @@ from .safety import UnsafeURLError, normalize_url
 from .search import ResearchSearch, SearchError, SearchResult
 
 READ_TOOLS = frozenset(
-    {"web.search", "web.fetch", "sources.search", "sources.read"}
+    {
+        "web.search",
+        "web.fetch",
+        "sources.search",
+        "sources.read",
+        "doc.analyze",
+    }
 )
 WEB_TOOLS = frozenset({"web.search", "web.fetch"})
 
@@ -71,6 +79,8 @@ class ResearchRuntime:
             return self._sources_search(args)
         if tool == "sources.read":
             return self._sources_read(args)
+        if tool == "doc.analyze":
+            return self._doc_analyze(args)
         return ToolResult(tool, f"[errore] tool di lettura sconosciuto: {tool}", {})
 
     def pages(self) -> dict[str, FetchedPage]:
@@ -262,6 +272,42 @@ class ResearchRuntime:
             "sources.read",
             self._clip(f"{header}\n\n{clipped}"),
             {"source_id": source_id, "page": page if isinstance(page, int) else None},
+        )
+
+    def _doc_analyze(self, args: dict[str, Any]) -> ToolResult:
+        document = self.repos.documents.primary_for_project(self.project_id)
+        if document is None:
+            return ToolResult("doc.analyze", "[errore] il progetto non ha documenti", {})
+        scope = str(args.get("scope") or "all")
+        section_id = None
+        if scope == "section":
+            section_id = str(args.get("section_id") or "")
+            if not section_id:
+                return ToolResult(
+                    "doc.analyze",
+                    "[errore] scope=section richiede section_id",
+                    {},
+                )
+        shim = SimpleNamespace(document=document, repos=self.repos)
+        issues = run_checks(shim, section_id=section_id)
+        report = render_report(
+            issues,
+            title="Controlli editoriali · " + document.title,
+        )
+        counts = {
+            severity: sum(1 for issue in issues if issue.severity == severity)
+            for severity in ("error", "warning", "info")
+        }
+        return ToolResult(
+            "doc.analyze",
+            self._clip(report),
+            {
+                "count": len(issues),
+                "errors": counts["error"],
+                "warnings": counts["warning"],
+                "info": counts["info"],
+                "issues": [issue.as_metadata() for issue in issues[:40]],
+            },
         )
 
     def _clip(self, text: str) -> str:
