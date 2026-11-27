@@ -4,13 +4,13 @@
 
 ## Ora
 
-- **Fase**: implementazione, ciclo 2.
-- **Ultima ondata completata**: 5 (M2c, Second Brain).
-- **Prossima ondata**: **6 — M3a, editor shell (sezioni collassabili, blocchi lazy, selezione)**.
+- **Fase**: implementazione, ciclo 3.
+- **Ultima ondata completata**: 6 (M3a, editor shell).
+- **Prossima ondata**: **7 — M3b, editor UX (toolbar, focus, indice, segnalibri, autosave UI)**.
 - **Repository**: `https://github.com/vigliafg/book-consultant`, branch `main`.
-- **Codice applicativo**: shell Flet funzionante, schema SQLite v1, repository tipizzati, versioning live e Second Brain con ricerca FTS5.
+- **Codice applicativo**: shell Flet, database SQLite, repository tipizzati, versioning live, Second Brain e editor con sezioni collassabili e blocchi lazy.
 - **Report**: [`docs/plans/spike-report.md`](../plans/spike-report.md) — esito GO con sei vincoli.
-- **Ciclo 1**: chiuso, handoff in [`DIARIO.md`](DIARIO.md).
+- **Ciclo 2**: chiuso, handoff in [`DIARIO.md`](DIARIO.md).
 
 ## Ambiente
 
@@ -44,6 +44,7 @@
 - Versioning senza thread: flush a 1,5 s, autosave ogni 10 s, checkpoint espliciti, restore sempre reversibile (backup + nuova revisione), retention pura con cap sulle sole autosave.
 - Snapshot JSON+zlib con `snapshot_version` indipendente da `SCHEMA_VERSION`; le revisioni conservano `base_revision_id` e `summary`.
 - Second Brain come facade unica (`brain.py`): l'indice FTS5 è derivato e si ricostruisce ai checkpoint; il contesto è sempre composto da outline, selezione, fonti e riassunti, con budget di token.
+- Editor separato in `EditorState` (testabile, senza Flet) e `EditorView` (sottile): rendering lazy, patch del singolo controllo, autosave asincrono che chiama `flush_due()`.
 
 ### Risultati del ciclo 1
 
@@ -67,6 +68,12 @@
 - 21 test dedicati: outline e profondità, percorso e hash dei blocchi, ricerca FTS5 con snippet, isolamento per progetto, reindex dopo modifiche e soft delete.
 - `snapshot_json` valido e `brain.json` scritto in modo atomico; contesto con budget e trim verificati.
 - 124 test verdi; `ruff` pulito.
+
+### Risultati dell'onda 6 (editor shell)
+
+- `EditorState` coperto da 11 test e `EditorView` da 5: collapse persistente, testo durevole, rinomina, selezione, lazy rendering.
+- Verifica a schermo di welcome, progetto con tre sezioni, sezione annidata e sezione collassata senza blocchi costruiti.
+- 140 test verdi; `ruff` pulito.
 
 ### Da M0 (vincolanti)
 
@@ -124,4 +131,4 @@ Dopo la compattazione, leggere in ordine:
 2. `docs/implementation/STATO.md` (questo file)
 3. le ultime due voci di `docs/implementation/DIARIO.md`
 
-Poi eseguire `git status -sb` e `pytest -q`. Se tutto è verde, annunciare: **“Riprendo dall'onda 1 — Spike tecnico M0”** e partire. Non serve rileggere tutto il piano: le decisioni sono qui e in `ONDATE.md`.
+Poi eseguire `git status -sb` e `pytest -q`. Se tutto è verde, annunciare: **“Riprendo dall'onda N — <obiettivo>”** e partire. Non serve rileggere tutto il piano: le decisioni sono qui e in `ONDATE.md`.

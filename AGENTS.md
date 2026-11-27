@@ -43,10 +43,12 @@ src/book_consultant/
   versioning.py                 flush 1,5 s, snapshot zlib, checkpoint, restore, diff
   retention.py                  diradamento revisioni e cap di dimensione
   brain.py                      Second Brain: outline, ricerca FTS5, contesto, brain.json
+  editor.py                     stato dell'editor, testabile senza Flet
   db/                           connessione SQLite e schema v1
   repo/                         repository (progetti, documenti, sezioni, blocchi, revisioni, fonti, asset)
   ui/theme.py                   palette e tema
   ui/shell.py                   rail, area lavoro, chat, barra di stato
+  ui/editor.py                  vista editor: sezioni lazy, blocchi, selezione, autosave
 tools/check_env.py              CLI ambiente
 spikes/                         sonde M0 (non codice applicativo)
 tests/                          pytest

@@ -142,7 +142,36 @@ Registro cronologico. Le voci si aggiungono **alla fine di ogni ondata**, non du
 - **Problemi/blocchi**: `brain.json` non è ancora agganciato al checkpoint: l'editor lo rigenererà in M3a; nessun blocco tecnico.
 - **Prossimo passo**: Onda 6 — M3a, editor shell (sezioni collassabili, blocchi lazy, selezione blocchi).
 
-## Handoff ciclo 2 — dopo l'onda 6 — _vuoto_
+## Onda 6 — Editor shell (M3a) — 2026-11-27
+
+- **Obiettivo**: sezioni collassabili, blocchi costruiti in modo lazy, selezione dei blocchi, editing con salvataggio automatico.
+- **Fatto**:
+  - `editor.py`: `EditorState` indipendente da Flet — apertura dell'ultimo progetto, creazione progetto con documento/sezione/blocco, albero con conteggi, aggiunta sezione e blocco, rinomina, collapse persistito, testo in staging, selezione multipla ordinata, flush, checkpoint con reindicizzazione, export `brain.json`;
+  - `ui/editor.py`: `EditorView` con toolbar (progetto, progetti, nuovo progetto, nuova sezione), stato di salvataggio, albero ricorsivo, blocchi con `TextField` e pulsante di selezione, dialoghi per progetto/sezione, loop di autosave ogni 250 ms;
+  - rendering lazy: una sezione collassata non costruisce alcun `TextField`; i blocchi vengono letti solo quando la sezione è espansa;
+  - `ui/shell.py`: editor reale al posto del placeholder, cache delle viste, chip del progetto aggiornato, `on_disconnect` che fa flush, checkpoint e scrive `brain.json`;
+  - `app.py`: connessione SQLite tenuta aperta per la sessione e chiusa alla disconnessione.
+- **Verifica**:
+  - 11 test su `EditorState` (persistenza di collapse, testo, rinomina, selezione) e 5 su `EditorView` (welcome, lazy rendering, aggiunta blocco, staging, bordo di selezione);
+  - `pytest` → 140 verdi; `ruff` pulito;
+  - app avviata con `flet run src/main.py` e verificata a schermo: welcome, progetto con tre sezioni, sezione annidata, sezione collassata senza blocchi costruiti.
+- **File**: `src/book_consultant/editor.py`, `src/book_consultant/ui/editor.py`, `src/book_consultant/ui/shell.py`, `src/book_consultant/app.py`, `tests/test_editor_state.py`, `tests/test_editor_view.py`.
+- **Decisioni**: la logica dell'editor vive in `EditorState` e si testa senza display; la UI è un livello sottile che patcha il singolo controllo (status, bordo di selezione) e ricostruisce l'albero solo per operazioni strutturali; il testo non aggiorna la pagina a ogni tasto, così il cursore resta stabile; l'autosave è un task asincrono che chiama `flush_due()`, non un thread.
+- **Problemi/blocchi**: toolbar completa, focus mode, indice, segnalibri e `Ctrl+S` restano in M3b. La digitazione reale non è automatizzata (niente `xdotool` su Wayland): la verifica è nei test di stato e nella UI a schermo.
+- **Prossimo passo**: Onda 7 — M3b, editor UX (toolbar, focus, collassa/espandi tutto, indice, segnalibri, autosave UI).
+
+## Handoff ciclo 2 — dopo l'onda 6 — 2026-11-27
+
+**Ciclo 2 concluso: onde 4–6.** Il motore dati è completo e l'editor funziona.
+
+- **Onda 4 (M2b)**: versioning live senza thread — flush 1,5 s, autosave 10 s, checkpoint, restore reversibile, retention. Crash test reale con `os._exit` e benchmark 300 pagine: 45,5 KB compressi, restore 99 ms.
+- **Onda 5 (M2c)**: Second Brain con outline, hash dei blocchi, ricerca FTS5 con snippet, contesto con budget, dump `brain.json` atomico.
+- **Onda 6 (M3a)**: editor con sezioni collassabili, blocchi lazy, selezione multipla, autosave UI, checkpoint e `brain.json` alla chiusura.
+- **Stato verificato**: 140 test verdi, `ruff` pulito, app avviata e controllata a schermo.
+- **Vincoli da non perdere**: solo sezioni espanse costruiscono blocchi (max ~100 vivi per sezione); patch del singolo controllo durante la digitazione; protocollo LLM con `args_json` stringa e `max_tokens` ≥ 3000; `mmdc` in M9.
+- **Rischi aperti**: `~/openr.txt` ancora `644 root:root`; digitazione end-to-end non misurata; `flet test` non provato; toolbar e indice mancanti fino a M3b.
+- **Prossima ondata**: **7 — M3b editor UX** (toolbar, focus, collassa/espandi tutto, indice, segnalibri, autosave UI), poi M3c (contesto editor) e M4 (import).
+- **Dopo la compattazione**: leggere `ONDATE.md`, `STATO.md`, questo handoff; poi `git status -sb`, `pytest -q`, `ruff check src tests`.
 
 ## Handoff ciclo 3 — dopo l'onda 9 — _vuoto_
 

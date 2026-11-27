@@ -26,14 +26,16 @@ def main(page: ft.Page) -> None:
     settings = load_settings(paths)
 
     db_status = "Database non inizializzato"
+    conn = None
     try:
         paths.ensure()
-        open_database(paths.database).close()
+        conn = open_database(paths.database)
         db_status = "Database pronto"
     except Exception as exc:  # pragma: no cover - dipende dal filesystem
         db_status = f"Database non disponibile: {type(exc).__name__}"
 
-    shell = Shell(page, paths, settings, db_status)
+    shell = Shell(page, paths, settings, db_status, conn)
+    page.on_disconnect = shell.on_disconnect
     page.add(shell.build())
 
     if settings.theme_mode == "light":

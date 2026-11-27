@@ -2,13 +2,16 @@
 
 from __future__ import annotations
 
+import sqlite3
 from pathlib import Path
 
 import flet as ft
 
 from ..config import APP_NAME, APP_VERSION, AppPaths, Settings, save_settings
+from ..editor import EditorState
 from ..keys import key_source
 from . import theme
+from .editor import EditorView
 
 AGENTS = (
     ("Ricercatore", "Cerca fonti e legge i documenti", ft.Icons.TRAVEL_EXPLORE),
@@ -39,7 +42,8 @@ PLACEHOLDERS = {
     ),
     "brain": (
         "Second Brain",
-        "Outline, indice FTS5 e contesto sempre consultabile arrivano con M2c.",
+        "Ricerca FTS5 e contesto sono pronti nel motore; il pannello "
+        "arriva con la chat.",
         ft.Icons.PSYCHOLOGY,
     ),
     "sources": (
@@ -59,17 +63,37 @@ def _short_path(path: Path) -> str:
 
 class Shell:
     def __init__(
-        self, page: ft.Page, paths: AppPaths, settings: Settings, db_status: str
+        self,
+        page: ft.Page,
+        paths: AppPaths,
+        settings: Settings,
+        db_status: str,
+        conn: sqlite3.Connection | None = None,
     ) -> None:
         self.page = page
         self.paths = paths
         self.settings = settings
         self.db_status = db_status
+        self.conn = conn
         self.view = "editor"
         self.chat_open = True
         self.main_area = ft.Container(expand=True)
         self.chat_panel = self._build_chat_panel()
         self.rail: ft.NavigationRail | None = None
+        self._controls: dict[str, ft.Control] = {}
+        self.project_chip = ft.Text("Nessun progetto aperto", size=12, color=theme.MUTED)
+        state: EditorState | None = None
+        if conn is not None:
+            try:
+                state = EditorState(conn)
+            except Exception:  # pragma: no cover - database non leggibile
+                state = None
+        self.editor_view = EditorView(
+            page, paths, state, on_project_change=self._set_project_chip
+        )
+
+    def _set_project_chip(self, name: str | None) -> None:
+        self.project_chip.value = name or "Nessun progetto aperto"
 
     # --- componenti -----------------------------------------------------
 
@@ -104,9 +128,7 @@ class Shell:
                     ft.Icon(ft.Icons.AUTO_STORIES, color=theme.ACCENT, size=22),
                     ft.Text(APP_NAME, size=15, weight=ft.FontWeight.W_600),
                     ft.Container(
-                        content=ft.Text(
-                            "Nessun progetto aperto", size=12, color=theme.MUTED
-                        ),
+                        content=self.project_chip,
                         padding=ft.Padding.symmetric(horizontal=10, vertical=4),
                         bgcolor=theme.PANEL_ALT,
                         border_radius=20,
@@ -136,75 +158,6 @@ class Shell:
                     ),
                 ],
             ),
-        )
-
-    def _editor_placeholder(self) -> ft.Control:
-        return ft.Container(
-            expand=True,
-            padding=28,
-            content=ft.Column(
-                scroll=ft.ScrollMode.AUTO,
-                spacing=18,
-                controls=[
-                    ft.Text(
-                        "Benvenuto in Book Consultant",
-                        size=26,
-                        weight=ft.FontWeight.BOLD,
-                    ),
-                    ft.Text(
-                        "L'assistente alla costruzione di libri e documenti. "
-                        "Questa è la shell di M1: l'editor arriva con M3, "
-                        "la chat con M6–M7.",
-                        size=13,
-                        color=theme.MUTED,
-                    ),
-                    ft.Row(
-                        spacing=12,
-                        wrap=True,
-                        controls=[
-                            ft.Button(
-                                "Nuovo progetto",
-                                icon=ft.Icons.ADD,
-                                disabled=True,
-                                tooltip="Disponibile in M2",
-                            ),
-                            ft.OutlinedButton(
-                                "Importa documento",
-                                icon=ft.Icons.UPLOAD_FILE,
-                                disabled=True,
-                                tooltip="Disponibile in M4",
-                            ),
-                        ],
-                    ),
-                    ft.Container(height=1, bgcolor=theme.BORDER),
-                    ft.Text("Prossime tappe", size=14, weight=ft.FontWeight.W_600),
-                    *[
-                        self._milestone_row(done, title, detail)
-                        for done, title, detail in (
-                            (True, "M0 · Spike tecnico", "Misure e decisioni chiuse"),
-                            (True, "M1 · Fondamenta", "Shell, tema, database, ambiente"),
-                            (False, "M2 · Versioning e Brain", "Snapshot, FTS5, contesto"),
-                            (False, "M3 · Editor", "Sezioni, blocchi, indice, anteprima"),
-                            (False, "M6–M7 · Agenti e chat", "Cinque personalità, proposte"),
-                            (False, "M8 · Export", "DOCX, PDF, EPUB, Markdown, HTML"),
-                        )
-                    ],
-                ],
-            ),
-        )
-
-    def _milestone_row(self, done: bool, title: str, detail: str) -> ft.Control:
-        return ft.Row(
-            spacing=10,
-            controls=[
-                ft.Icon(
-                    ft.Icons.CHECK_CIRCLE if done else ft.Icons.CIRCLE_OUTLINED,
-                    size=18,
-                    color=theme.GREEN if done else theme.BORDER,
-                ),
-                ft.Text(title, size=13, weight=ft.FontWeight.W_500),
-                ft.Text(detail, size=12, color=theme.MUTED),
-            ],
         )
 
     def _placeholder(self, key: str) -> ft.Control:
@@ -347,10 +300,23 @@ class Shell:
 
     def _render_main(self) -> None:
         if self.view == "editor":
-            self.main_area.content = self._editor_placeholder()
+            if "editor" not in self._controls:
+                self._controls["editor"] = self.editor_view.build()
+            self.main_area.content = self._controls["editor"]
         else:
-            self.main_area.content = self._placeholder(self.view)
+            if self.view not in self._controls:
+                self._controls[self.view] = self._placeholder(self.view)
+            self.main_area.content = self._controls[self.view]
         self.page.update()
+
+    def on_disconnect(self, _event: ft.Event[ft.Control] | None = None) -> None:
+        """Chiusura finestra: flush, checkpoint, brain.json, connessione."""
+        try:
+            self.editor_view.dispose()
+        finally:
+            if self.conn is not None:
+                self.conn.close()
+                self.conn = None
 
     def _toggle_chat(self, e: ft.Event[ft.Control] | None = None) -> None:
         self.chat_open = not self.chat_open
