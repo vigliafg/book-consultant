@@ -126,6 +126,22 @@ Registro cronologico. Le voci si aggiungono **alla fine di ogni ondata**, non du
 - **Problemi/blocchi**: nessuno. Le soglie M0 (snapshot <1 MB, restore <500 ms) sono rispettate con margine.
 - **Prossimo passo**: Onda 5 — M2c, Second Brain (outline, FTS5, context builder, `brain.json`).
 
+## Onda 5 — Second Brain (M2c) — 2026-11-27
+
+- **Obiettivo**: facade unica per struttura, testi, ricerca FTS5, dump `brain.json` e contesto per gli agenti.
+- **Fatto**:
+  - `brain.py`: `Brain` con `outline` (albero con conteggi e profondità), `section` (percorso, blocchi, caratteri), `blocks` (con hash), `search`, `assets`, `sources`, `snapshot_json`, `write_json`, `build_context`, `reindex_project`/`reindex_document`/`index_source`;
+  - `repo/index.py`: indice FTS5 derivato, una riga per sezione (titolo + blocchi) e una per fonte; query sanificata in AND di token, `snippet` e `bm25`; cancellazione per progetto, documento e riferimento;
+  - `repo/assets.py`, `repo/sources.py`, `repo/sessions.py`: registri di asset, fonti e riassunti delle sessioni; `BlockRepository` espone lettura per documento e conteggi per sezione;
+  - `models.py`: `Asset` e `Source`; `AppPaths.brain`.
+- **Verifica**:
+  - 21 test in `tests/test_brain.py`: albero e profondità, percorso, hash stabile, ricerca con snippet, isolamento per progetto, punteggiatura, reindex dopo modifica e dopo soft delete, fonti indicizzate, dump JSON valido, `brain.json` atomico, contesto con budget e trim;
+  - `pytest` → 124 verdi; `ruff` pulito.
+- **File**: `src/book_consultant/brain.py`, `src/book_consultant/repo/{index,assets,sources,sessions}.py`, `src/book_consultant/repo/{blocks,__init__,ids}.py`, `src/book_consultant/models.py`, `src/book_consultant/config.py`, `tests/test_brain.py`.
+- **Decisioni**: l'indice è derivato e si ricostruisce ai checkpoint, mai a ogni tasto; una riga per sezione è sufficiente per la ricerca e evita il rumore dei singoli blocchi; il dump include il testo integrale delle fonti solo su richiesta (default: anteprima di 1000 caratteri); il contesto include sempre l'outline e taglia prima fonti e sessioni; `brain.json` è scritto con file temporaneo e `replace`.
+- **Problemi/blocchi**: `brain.json` non è ancora agganciato al checkpoint: l'editor lo rigenererà in M3a; nessun blocco tecnico.
+- **Prossimo passo**: Onda 6 — M3a, editor shell (sezioni collassabili, blocchi lazy, selezione blocchi).
+
 ## Handoff ciclo 2 — dopo l'onda 6 — _vuoto_
 
 ## Handoff ciclo 3 — dopo l'onda 9 — _vuoto_

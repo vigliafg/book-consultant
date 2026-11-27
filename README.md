@@ -2,7 +2,7 @@
 
 Assistente desktop alla costruzione di documenti e libri: editor a sezioni collassabili, chat con cinque personalità AI, Second Brain sempre consultabile, versioning live, anteprima ed export.
 
-**Stato: M2b — versioning live.** Shell Flet, database SQLite, repository tipizzati e versioning con snapshot, checkpoint, restore e retention funzionano. Editor, chat ed export arrivano nelle ondate successive.
+**Stato: M2c — Second Brain.** Shell Flet, database SQLite, repository tipizzati, versioning live e Second Brain con ricerca FTS5 funzionano. Editor, chat ed export arrivano nelle ondate successive.
 
 ## Documenti
 

@@ -15,6 +15,7 @@ from book_consultant.config import (
 def test_paths_are_derived_from_root(tmp_path):
     paths = app_paths(tmp_path)
     assert paths.database == tmp_path / "book-consultant.db"
+    assert paths.brain == tmp_path / "brain.json"
     assert paths.assets == tmp_path / "assets"
     assert paths.exports == tmp_path / "exports"
 

@@ -10,6 +10,9 @@ PREFIXES = {
     "section": "sec",
     "block": "blk",
     "revision": "rev",
+    "asset": "ast",
+    "source": "src",
+    "session": "ses",
 }
 
 

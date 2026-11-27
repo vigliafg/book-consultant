@@ -49,6 +49,22 @@ class BlockRepository:
             ).fetchone()[0]
         )
 
+    def list_for_document(self, document_id: str) -> list[Block]:
+        rows = self.conn.execute(
+            "SELECT * FROM blocks WHERE document_id = ? AND deleted = 0"
+            " ORDER BY section_id, order_index, id",
+            (document_id,),
+        ).fetchall()
+        return [Block.from_row(row) for row in rows]
+
+    def count_by_section(self, document_id: str) -> dict[str, int]:
+        rows = self.conn.execute(
+            "SELECT section_id, COUNT(*) AS total FROM blocks"
+            " WHERE document_id = ? AND deleted = 0 GROUP BY section_id",
+            (document_id,),
+        ).fetchall()
+        return {row["section_id"]: int(row["total"]) for row in rows}
+
     def create(
         self,
         document_id: str,

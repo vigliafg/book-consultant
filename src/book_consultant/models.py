@@ -90,6 +90,76 @@ class Section:
 
 
 @dataclass(frozen=True)
+class Asset:
+    id: str
+    project_id: str
+    kind: str
+    sha256: str
+    rel_path: str
+    mime: str
+    width: int | None
+    height: int | None
+    caption: str
+    alt: str
+    prompt: str
+    origin: str
+    created_at: str
+
+    @classmethod
+    def from_row(cls, row: sqlite3.Row) -> Asset:
+        return cls(
+            id=row["id"],
+            project_id=row["project_id"],
+            kind=row["kind"],
+            sha256=row["sha256"],
+            rel_path=row["rel_path"],
+            mime=row["mime"],
+            width=row["width"],
+            height=row["height"],
+            caption=row["caption"],
+            alt=row["alt"],
+            prompt=row["prompt"],
+            origin=row["origin"],
+            created_at=row["created_at"],
+        )
+
+
+@dataclass(frozen=True)
+class Source:
+    id: str
+    project_id: str
+    kind: str
+    title: str
+    origin_path: str | None
+    stored_path: str | None
+    sha256: str | None
+    mime: str
+    status: str
+    extracted_text: str | None
+    metadata: dict[str, Any] = field(default_factory=dict)
+    created_at: str = ""
+    updated_at: str = ""
+
+    @classmethod
+    def from_row(cls, row: sqlite3.Row) -> Source:
+        return cls(
+            id=row["id"],
+            project_id=row["project_id"],
+            kind=row["kind"],
+            title=row["title"],
+            origin_path=row["origin_path"],
+            stored_path=row["stored_path"],
+            sha256=row["sha256"],
+            mime=row["mime"],
+            status=row["status"],
+            extracted_text=row["extracted_text"],
+            metadata=_json_dict(row["metadata_json"]),
+            created_at=row["created_at"],
+            updated_at=row["updated_at"],
+        )
+
+
+@dataclass(frozen=True)
 class Revision:
     id: str
     document_id: str

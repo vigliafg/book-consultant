@@ -5,10 +5,10 @@
 ## Ora
 
 - **Fase**: implementazione, ciclo 2.
-- **Ultima ondata completata**: 4 (M2b, versioning live).
-- **Prossima ondata**: **5 — M2c, Second Brain (outline, FTS5, context builder, `brain.json`)**.
+- **Ultima ondata completata**: 5 (M2c, Second Brain).
+- **Prossima ondata**: **6 — M3a, editor shell (sezioni collassabili, blocchi lazy, selezione)**.
 - **Repository**: `https://github.com/vigliafg/book-consultant`, branch `main`.
-- **Codice applicativo**: shell Flet funzionante, schema SQLite v1, modelli e repository tipizzati, versioning live con snapshot, checkpoint, restore e retention.
+- **Codice applicativo**: shell Flet funzionante, schema SQLite v1, repository tipizzati, versioning live e Second Brain con ricerca FTS5.
 - **Report**: [`docs/plans/spike-report.md`](../plans/spike-report.md) — esito GO con sei vincoli.
 - **Ciclo 1**: chiuso, handoff in [`DIARIO.md`](DIARIO.md).
 
@@ -43,6 +43,7 @@
 - Repository come unico accesso al DB, modelli immutabili, ID prefissati, cancellazioni logiche, indici sempre normalizzati, controllo dei cicli nei repository.
 - Versioning senza thread: flush a 1,5 s, autosave ogni 10 s, checkpoint espliciti, restore sempre reversibile (backup + nuova revisione), retention pura con cap sulle sole autosave.
 - Snapshot JSON+zlib con `snapshot_version` indipendente da `SCHEMA_VERSION`; le revisioni conservano `base_revision_id` e `summary`.
+- Second Brain come facade unica (`brain.py`): l'indice FTS5 è derivato e si ricostruisce ai checkpoint; il contesto è sempre composto da outline, selezione, fonti e riassunti, con budget di token.
 
 ### Risultati del ciclo 1
 
@@ -60,6 +61,12 @@
 - Crash test reale: processo figlio terminato con `os._exit(73)` prima del flush; testo durevole intatto, recupero con un nuovo flush.
 - Benchmark 300 pagine: 1500 blocchi, 567.000 caratteri; snapshot in memoria 10 ms, zlib 10 ms, decompressione 4 ms, 45,5 KB compressi; checkpoint 21 ms; restore 99 ms; database 1,34 MB.
 - 103 test verdi (inclusi `test_versioning` e `test_retention`); `ruff` pulito.
+
+### Risultati dell'onda 5 (Second Brain)
+
+- 21 test dedicati: outline e profondità, percorso e hash dei blocchi, ricerca FTS5 con snippet, isolamento per progetto, reindex dopo modifiche e soft delete.
+- `snapshot_json` valido e `brain.json` scritto in modo atomico; contesto con budget e trim verificati.
+- 124 test verdi; `ruff` pulito.
 
 ### Da M0 (vincolanti)
 

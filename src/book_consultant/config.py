@@ -31,6 +31,10 @@ class AppPaths:
         return self.root / "book-consultant.db"
 
     @property
+    def brain(self) -> Path:
+        return self.root / "brain.json"
+
+    @property
     def settings(self) -> Path:
         return self.root / "settings.json"
 
