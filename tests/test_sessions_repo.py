@@ -104,3 +104,20 @@ def test_update_summary_does_not_end_session(tmp_path):
         assert repos.sessions.summaries(project.id)[0]["summary"] == "parziale"
     finally:
         conn.close()
+
+
+def test_update_title_keeps_session_open(tmp_path):
+    conn, repos, project = _repos(tmp_path)
+    try:
+        session = repos.sessions.create(project.id)
+        updated = repos.sessions.update_title(
+            session.id, "  Come si struttura un libro  "
+        )
+
+        assert updated.title == "Come si struttura un libro"
+        assert updated.ended_at is None
+        assert repos.sessions.require(session.id).title == (
+            "Come si struttura un libro"
+        )
+    finally:
+        conn.close()

@@ -12,6 +12,7 @@ from .errors import NotFound, ValidationError
 from .ids import new_id
 
 ROLES = frozenset({"system", "user", "assistant", "tool"})
+NEW_SESSION_TITLE = "Nuova conversazione"
 
 _SESSION_COLUMNS = (
     "id, project_id, title, started_at, ended_at, summary, last_agent"
@@ -42,7 +43,7 @@ class SessionRepository:
     def create(
         self,
         project_id: str,
-        title: str = "Nuova conversazione",
+        title: str = NEW_SESSION_TITLE,
         *,
         agent: str = "",
         session_id: str | None = None,
@@ -61,7 +62,7 @@ class SessionRepository:
                 (
                     sid,
                     project_id,
-                    title.strip() or "Nuova conversazione",
+                    title.strip() or NEW_SESSION_TITLE,
                     started_at or now_iso_us(),
                     agent,
                 ),
@@ -118,6 +119,16 @@ class SessionRepository:
                     "UPDATE sessions SET last_agent = ? WHERE id = ?",
                     (agent, session_id),
                 )
+        return self.require(session_id)
+
+    def update_title(self, session_id: str, title: str) -> Session:
+        cleaned = title.strip() or NEW_SESSION_TITLE
+        self.require(session_id)
+        with self.conn:
+            self.conn.execute(
+                "UPDATE sessions SET title = ? WHERE id = ?",
+                (cleaned, session_id),
+            )
         return self.require(session_id)
 
     def summaries(self, project_id: str, limit: int = 3) -> list[dict[str, str]]:

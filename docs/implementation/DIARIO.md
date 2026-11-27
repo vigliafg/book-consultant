@@ -326,6 +326,26 @@ Registro cronologico. Le voci si aggiungono **alla fine di ogni ondata**, non du
 - **Problemi/blocchi**: l'applicazione multi-azione non è ancora una transazione SQL unica; il rendering UI di tabella/diagramma/immagine arriva con M7/M9; `proposal.insert` può ancora creare un blocco `table` grezzo, ma i tool strutturati sono la via preferita; `~/openr.txt` resta `644 root:root`.
 - **Prossimo passo**: Onda 14 — M7, chat UI con streaming, selettore agente, card proposta, dialoghi e sessioni.
 
+## Onda 14 — Chat UI (M7) — 2026-11-27
+
+- **Obiettivo**: rendere la chat reale: streaming, selettore delle personalità, sessioni, card delle proposte, dialoghi e cambio modello.
+- **Fatto**:
+  - `ui/chat.py`: `ChatPanel` con selettore delle sei identità (assistente + cinque personalità), dropdown delle sessioni, nuova sessione, cronologia, bolle Markdown, chip del contesto dell'editor e barra di stato dell'invio;
+  - streaming vero: `LLMGateway.complete` accetta `on_text`, `Orchestrator.send` lo propaga e `protocol.partial_reply` estrae il prefisso di `reply_markdown` dal JSON ancora incompleto; la bolla si aggiorna con patch dell'80 ms, il repair riparte da zero e il pulsante Stop annulla il task;
+  - card proposta con target leggibile, riepilogo in italiano, stato, avviso di obsolescenza e pulsanti **Modifica**, **Dettagli**, **Rifiuta**, **Applica**; applicazione e rifiuto aggiornano il documento, l'editor e la sessione;
+  - dialoghi per i dettagli della proposta (azioni, JSON, revisione, risposta) e per la cronologia delle sessioni; il titolo della sessione viene ricavato dal primo messaggio;
+  - `ui/shell.py`: la chat sostituisce il placeholder, il contesto è aggiornato dal vivo tramite `EditorView.on_context_change`, la chat si aggiorna solo dopo `page.add` (`mount`) per evitare patch su controlli non montati;
+  - impostazioni: passaggio immediato tra `meta/muse-spark-1.3-contributor` e `meta/muse-spark-1.3`, con chip persistente nella barra di stato e avviso nella chat; il gateway viene ricreato con il nuovo modello.
+- **Verifica**:
+  - 18 test nuovi: estrazione del testo parziale, callback di streaming e restart, aggiornamento del provider, titolo sessione, pannello senza progetto, invio, card proposta e applicazione, selezione agente, sessioni e cronologia, shell e toggle chat;
+  - **323 test verdi**, `ruff` pulito;
+  - smoke reale con `ChatPanel` + `LLMGateway`: 33 chunk di streaming, 7 aggiornamenti UI, proposta dell'Editore applicata, editor ricaricato;
+  - verifica a schermo con progetto demo: chat, sessione, contesto e card proposta visibili; screenshot in `/tmp/opencode/w14-chat-project4.png`.
+- **File**: `src/book_consultant/ui/chat.py`, `src/book_consultant/ui/shell.py`, `src/book_consultant/ui/editor.py`, `src/book_consultant/app.py`, `src/book_consultant/llm/protocol.py`, `src/book_consultant/llm/client.py`, `src/book_consultant/llm/orchestrator.py`, `src/book_consultant/repo/sessions.py`, `tests/test_chat_view.py`, `tests/test_shell.py`, `tests/test_protocol.py`, `tests/test_gateway.py`, `tests/test_orchestrator.py`, `tests/test_sessions_repo.py`, `tests/test_editor_view.py`.
+- **Decisioni**: lo streaming mostra solo il testo di `reply_markdown`, mai il JSON grezzo; le azioni di sola lettura restano fuori dalle proposte; il modello si cambia dalle impostazioni e la chat ricrea il gateway; la "Modifica" di una proposta precompila il composer con l'istruzione, lasciando all'agente una nuova proposta (niente editing in-place); gli aggiornamenti della chat sono sospesi finché il pannello non è nella pagina.
+- **Problemi/blocchi**: `flet test` non è disponibile in questa CLI, la verifica UI resta manuale; tabelle, diagrammi e figure non hanno ancora un rendering dedicato (M9); il diff visuale della proposta è ancora il JSON nei dettagli; `~/openr.txt` resta `644 root:root`.
+- **Prossimo passo**: Onda 15 — M8, export DOCX/PDF/EPUB/HTML/Markdown con preflight e anteprima.
+
 ## Handoff ciclo 5 — dopo l'onda 15 — _vuoto_
 
 ## Handoff ciclo 6 — dopo l'onda 18 — _vuoto_

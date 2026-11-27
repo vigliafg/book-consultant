@@ -277,6 +277,7 @@ class LLMGateway:
         response_format: Mapping[str, Any] | None = None,
         reasoning_effort: str | None = "low",
         extra: Mapping[str, Any] | None = None,
+        on_text: Callable[[str], None] | None = None,
     ) -> ChatResult:
         """Consuma lo stream e restituisce testo, ragionamento e usage."""
         parts: list[str] = []
@@ -296,6 +297,8 @@ class LLMGateway:
             events += 1
             if event.kind == "text":
                 parts.append(event.text)
+                if on_text is not None:
+                    on_text(event.text)
             elif event.kind == "reasoning":
                 reasoning.append(event.text)
             elif event.kind == "usage":

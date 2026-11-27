@@ -51,6 +51,7 @@ src/book_consultant/
   repo/                         repository (progetti, documenti, sezioni, blocchi, revisioni, fonti, asset)
   ui/theme.py                   palette e tema
   ui/shell.py                   rail, area lavoro, chat, barra di stato
+  ui/chat.py                    chat: streaming, sessioni, personalità, proposte
   ui/editor.py                  vista editor: sezioni lazy, blocchi, indice, focus, import
 tools/check_env.py              CLI ambiente
 spikes/                         sonde M0 (non codice applicativo)

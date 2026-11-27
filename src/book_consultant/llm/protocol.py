@@ -178,6 +178,66 @@ def fallback_response(text: str) -> AgentResponse:
     )
 
 
+def partial_reply(text: str) -> str:
+    """Estrae il prefisso di ``reply_markdown`` da un JSON ancora incompleto.
+
+    Serve alla chat per mostrare le parole mentre arrivano. Non valida il
+    protocollo: se il campo non è ancora iniziato restituisce una stringa
+    vuota, e si ferma al primo errore di escape.
+    """
+    marker = '"reply_markdown"'
+    start = text.find(marker)
+    if start < 0:
+        return ""
+    colon = text.find(":", start + len(marker))
+    if colon < 0:
+        return ""
+    quote = text.find('"', colon + 1)
+    if quote < 0:
+        return ""
+    result: list[str] = []
+    index = quote + 1
+    escaped = False
+    while index < len(text):
+        char = text[index]
+        if escaped:
+            if char == "u":
+                if index + 4 >= len(text):
+                    break
+                try:
+                    result.append(chr(int(text[index + 1 : index + 5], 16)))
+                except ValueError:
+                    break
+                index += 5
+                escaped = False
+                continue
+            result.append(_ESCAPES.get(char, char))
+            escaped = False
+            index += 1
+            continue
+        if char == "\\":
+            escaped = True
+            index += 1
+            continue
+        if char == '"':
+            break
+        result.append(char)
+        index += 1
+    return "".join(result)
+
+
+_ESCAPES = {
+    "n": "\n",
+    "t": "\t",
+    "r": "\r",
+    "b": "\b",
+    "f": "\f",
+    '"': '"',
+    "\\": "\\",
+    "/": "/",
+}
+
+
 def _parse_args(args_json: str, index: int, text: str) -> dict[str, Any]:
     try:
         parsed = json.loads(args_json or "{}")

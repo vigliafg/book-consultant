@@ -2,7 +2,7 @@
 
 Assistente desktop alla costruzione di documenti e libri: editor a sezioni collassabili, chat con cinque personalità AI, Second Brain sempre consultabile, versioning live, anteprima ed export.
 
-**Stato: M6b — cinque personalità.** Shell Flet, database SQLite, repository tipizzati, versioning live, Second Brain, editor completo (indice, segnalibri, focus, contesto), import di PDF/DOCX/HTML/MD/TXT, gateway OpenRouter, orchestrator e cinque personalità con prompt e tool dedicati, tabelle, diagrammi, richieste immagine, outline, applicazione e rifiuto delle proposte. Chat UI ed export arrivano nelle ondate successive.
+**Stato: M7 — chat UI.** Shell Flet, database SQLite, repository tipizzati, versioning live, Second Brain, editor completo (indice, segnalibri, focus, contesto), import di PDF/DOCX/HTML/MD/TXT, gateway OpenRouter, orchestrator e cinque personalità con prompt e tool dedicati, tabelle, diagrammi, richieste immagine, outline, applicazione/rifiuto delle proposte e chat con streaming, sessioni, card proposte e cambio modello. Export e anteprima arrivano con M8.
 
 ## Documenti
 

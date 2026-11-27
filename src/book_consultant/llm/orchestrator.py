@@ -9,6 +9,7 @@ Collega il gateway LLM al Second Brain e all'editor. Non tocca Flet: la UI
 from __future__ import annotations
 
 import json
+from collections.abc import Callable
 from dataclasses import dataclass
 from typing import Any
 
@@ -139,6 +140,8 @@ class Orchestrator:
         editor_context: dict[str, Any] | None = None,
         query: str = "",
         token_budget: int | None = None,
+        on_text: Callable[[str], None] | None = None,
+        on_restart: Callable[[], None] | None = None,
     ) -> Turn:
         session = self.repos.sessions.require(session_id)
         chosen = validate_agent(agent or session.last_agent or DEFAULT_AGENT)
@@ -174,6 +177,7 @@ class Orchestrator:
             max_tokens=self.max_tokens,
             response_format=RESPONSE_SCHEMA,
             reasoning_effort="low",
+            on_text=on_text,
         )
         usage = result.usage
         repaired = False
@@ -181,6 +185,8 @@ class Orchestrator:
         try:
             response = parse_response(result.text)
         except ProtocolError as first_error:
+            if on_restart is not None:
+                on_restart()
             repair = [
                 *messages,
                 ChatMessage("assistant", result.text),
@@ -191,6 +197,7 @@ class Orchestrator:
                 max_tokens=self.max_tokens,
                 response_format=RESPONSE_SCHEMA,
                 reasoning_effort="low",
+                on_text=on_text,
             )
             usage = _sum_usage(usage, second.usage)
             try:

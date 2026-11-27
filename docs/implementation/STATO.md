@@ -5,10 +5,10 @@
 ## Ora
 
 - **Fase**: implementazione, ciclo 5.
-- **Ultima ondata completata**: 13 (M6b, cinque personalità complete).
-- **Prossima ondata**: **14 — M7, chat UI con streaming, selettore agente, card proposta, dialoghi e sessioni**.
+- **Ultima ondata completata**: 14 (M7, chat UI).
+- **Prossima ondata**: **15 — M8, export DOCX/PDF/EPUB/HTML/Markdown con preflight e anteprima**.
 - **Repository**: `https://github.com/vigliafg/book-consultant`, branch `main`.
-- **Codice applicativo**: shell Flet, database SQLite, repository tipizzati, versioning live, Second Brain, editor completo (indice, segnalibri, focus, contesto, chip), import di PDF/DOCX/HTML/MD/TXT con fonti, gateway OpenRouter, orchestrator con sessioni/protocollo/budget, cinque personalità con prompt e tool dedicati, tabelle/diagrammi/richieste immagine, outline e applicazione/rifiuto delle proposte.
+- **Codice applicativo**: shell Flet, database SQLite, repository tipizzati, versioning live, Second Brain, editor completo (indice, segnalibri, focus, contesto, chip), import di PDF/DOCX/HTML/MD/TXT con fonti, gateway OpenRouter, orchestrator con sessioni/protocollo/budget, cinque personalità con prompt e tool dedicati, tabelle/diagrammi/richieste immagine, outline, applicazione/rifiuto delle proposte e chat con streaming, sessioni, card proposte e cambio modello.
 - **Report**: [`docs/plans/spike-report.md`](../plans/spike-report.md) — esito GO con sei vincoli.
 - **Ciclo 5**: in corso (onde 13–15).
 - **Ciclo 4**: chiuso, handoff in [`DIARIO.md`](DIARIO.md).
@@ -59,6 +59,8 @@
 - Cinque personalità complete: `llm/agents.py` contiene ruolo, prompt italiano, limiti di contesto e handoff; un solo orchestrator cambia prompt e tool. Le azioni di sola lettura (`editor.context`) non creano proposte e vengono escluse da quelle miste.
 - Tool avanzati proposal-based: `proposal.table` (dati strutturati + Markdown), `proposal.diagram` (sorgente Mermaid), `proposal.image` (richiesta di figura, generazione in M9), `proposal.outline` (crea/rinomina/sposta sezioni). Gli ID temporanei di `proposal.outline` vengono risolti in ID reali; i riferimenti sconosciuti sono rifiutati. L'ordine delle inserzioni dopo la stessa ancora è stabile.
 - Contesto per personalità: limiti di fonti/sessioni e, per l'Editore, un estratto di tutte le sezioni entro il budget; il materiale resta delimitato e non fidato.
+- Chat UI separata in `ui/chat.py` (`ChatPanel`) e collegata all'editor: streaming di `reply_markdown` estratto dal JSON parziale, patch ogni ~80 ms, stop del task, selettore delle personalità, sessioni, card proposte con Modifica/Dettagli/Rifiuta/Applica e dialoghi.
+- Il cambio modello è immediato dalle impostazioni: `meta/muse-spark-1.3-contributor` ↔ `meta/muse-spark-1.3`, con avviso persistente e gateway ricreato. La chat aggiorna la pagina solo dopo `mount()`, per non inviare patch a controlli non ancora montati.
 
 ### Risultati del ciclo 1
 
@@ -142,6 +144,14 @@
 - 35 test nuovi; **305 test verdi**; `ruff` pulito.
 - Cinque smoke reali: citazioni del Ricercatore, outline dell'Integratore, selezione del Rifinitore, tabella+diagramma dell'Illustratore, report+rewrite dell'Editore.
 
+### Risultati dell'onda 14 (chat UI)
+
+- `ChatPanel` con streaming del testo, selettore personalità, sessioni, cronologia, contesto live e card proposte.
+- `partial_reply` estrae il Markdown dal JSON incompleto; il gateway e l'orchestrator propagano `on_text`; il repair riparte da zero.
+- Applicazione e rifiuto dalla card aggiornano documento, revisione, editor e sessione; il cambio modello è immediato.
+- 18 test nuovi; **323 test verdi**; `ruff` pulito.
+- Smoke reale: 33 chunk, 7 aggiornamenti UI, proposta applicata; verifica a schermo con progetto demo.
+
 ### Da M0 (vincolanti)
 
 - Solo sezioni espanse renderizzate; al massimo ~100 blocchi vivi per sezione.
@@ -169,6 +179,8 @@
 | Azioni di lettura non eseguite in un loop | noto | `editor.context` viene filtrato e il contesto utile è già nel prompt; loop di tool in M9 |
 | `proposal.outline` tratta un ID sconosciuto come nuova sezione | noto | Gli ID temporanei sono risolti; genitori/ancore sconosciuti sono rifiutati; la proposta va approvata |
 | Tabella, diagramma e figura non hanno ancora un rendering dedicato | noto | I dati sono persistiti; rendering in M7/M9 |
+| `flet test` non disponibile nella CLI 1.1.4 | noto | Verifica UI manuale con screenshot; `flet build` in M10 |
+| "Modifica" di una proposta precompila il composer | noto | L'agente produce una nuova proposta; l'editing in-place arriva se serve |
 | Heading PDF inaffidabili | mitigato | `pdfplumber` con dimensione/grassetto in M4; fallback testo piatto + Integratore |
 | Import senza OCR | noto | PDF scansionati marcati `needs_ocr`, nessun OCR in v1 |
 | Import senza immagini | noto | DOCX/HTML: solo testo in M4; immagini estratte in M9 |

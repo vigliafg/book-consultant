@@ -38,6 +38,15 @@ class FakeGateway:
         )
 
 
+class StreamingGateway(FakeGateway):
+    async def complete(self, messages, **kwargs):
+        answer = self.answers[0] if self.answers else ""
+        callback = kwargs.get("on_text")
+        if callback is not None and isinstance(answer, str):
+            callback(answer)
+        return await super().complete(messages, **kwargs)
+
+
 def _fixture(tmp_path):
     conn = open_database(tmp_path / "orchestrator.db")
     state = EditorState.create(conn, "Libro")
@@ -319,5 +328,33 @@ def test_agent_context_keeps_active_block_and_outline(tmp_path):
         assert context["outline"]
         assert "Il testo originale del capitolo." in rendered
         assert context["budget"]["trimmed"] is False
+    finally:
+        conn.close()
+
+
+@pytest.mark.asyncio
+async def test_send_forwards_streaming_text_and_restart(tmp_path):
+    conn, state, _section, _block = _fixture(tmp_path)
+    try:
+        valid = _response("Risposta finale.")
+        gateway = StreamingGateway("testo non protocollare", valid)
+        orchestrator = Orchestrator(state.brain, gateway)
+        session = orchestrator.start_session(state.project.id)
+        chunks: list[str] = []
+        restarts: list[bool] = []
+
+        turn = await orchestrator.send(
+            session.id,
+            "Aiutami",
+            editor_context=state.context_payload(),
+            on_text=chunks.append,
+            on_restart=lambda: restarts.append(True),
+        )
+
+        assert turn.protocol_ok is True
+        assert turn.repaired is True
+        assert restarts == [True]
+        assert chunks == ["testo non protocollare", valid]
+        assert callable(gateway.calls[0]["on_text"])
     finally:
         conn.close()

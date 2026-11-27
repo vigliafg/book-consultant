@@ -200,6 +200,28 @@ async def test_structured_output_is_forwarded():
 
 
 @pytest.mark.asyncio
+async def test_complete_forwards_text_chunks_to_callback():
+    def handler(request: httpx.Request) -> httpx.Response:
+        return httpx.Response(
+            200,
+            headers={"content-type": "text/event-stream"},
+            content=_sse(_delta("Ciao "), _delta("mondo", finish="stop")),
+        )
+
+    gateway, _, client = _gateway(handler)
+    chunks: list[str] = []
+    try:
+        result = await gateway.complete(
+            [ChatMessage("user", "saluta")], on_text=chunks.append
+        )
+    finally:
+        await client.aclose()
+
+    assert result.text == "Ciao mondo"
+    assert chunks == ["Ciao ", "mondo"]
+
+
+@pytest.mark.asyncio
 async def test_stream_emits_text_reasoning_usage_and_done():
     def handler(_request: httpx.Request) -> httpx.Response:
         return httpx.Response(

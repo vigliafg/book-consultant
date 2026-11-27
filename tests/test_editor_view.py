@@ -509,3 +509,23 @@ def test_import_as_new_project(tmp_path):
         assert page.dialogs == []
     finally:
         conn.close()
+
+
+def test_context_change_callback_fires_on_build(tmp_path):
+    conn = open_database(tmp_path / "context.db")
+    try:
+        state = EditorState.create(conn, "Libro")
+        page = FakePage()
+        calls: list[bool] = []
+        view = EditorView(
+            page,
+            app_paths(tmp_path),
+            state,
+            on_context_change=lambda: calls.append(True),
+        )
+
+        view.build()
+
+        assert calls
+    finally:
+        conn.close()

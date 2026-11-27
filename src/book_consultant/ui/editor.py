@@ -29,11 +29,13 @@ class EditorView:
         paths: AppPaths,
         state: EditorState | None,
         on_project_change=None,
+        on_context_change=None,
     ) -> None:
         self.page = page
         self.paths = paths
         self.state = state
         self.on_project_change = on_project_change
+        self.on_context_change = on_context_change
         self.body = ft.Column(
             expand=True, scroll=ft.ScrollMode.AUTO, spacing=6
         )
@@ -169,6 +171,15 @@ class EditorView:
                 ],
             ),
         )
+
+    def refresh(self, *, notify: bool = True) -> None:
+        """Ricarica l'editor dopo una modifica esterna (proposta applicata)."""
+        self._sync_header()
+        self._sync_chrome()
+        self._refresh_body()
+        self._sync_index()
+        if notify:
+            self.page.update()
 
     def _header(self) -> ft.Control:
         return ft.Row(
@@ -767,6 +778,8 @@ class EditorView:
             chip = self.state.context_chip()
         self.selection_label.value = chip
         self.chip_bar.visible = bool(chip)
+        if self.on_context_change is not None:
+            self.on_context_change()
 
     def clear_context(self) -> None:
         if self.state is None or not self.state.is_open:

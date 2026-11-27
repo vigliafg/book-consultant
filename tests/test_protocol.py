@@ -8,6 +8,7 @@ from book_consultant.llm import (
     ProtocolError,
     fallback_response,
     parse_response,
+    partial_reply,
     repair_message,
 )
 from book_consultant.llm.protocol import RESPONSE_SCHEMA
@@ -146,3 +147,21 @@ def test_fallback_has_no_actions():
     assert response.reply_markdown == "testo libero"
     assert response.actions == ()
     assert response.done is True
+
+
+def test_partial_reply_extracts_streaming_text():
+    assert partial_reply('{"reply_markdown": "Ciao') == "Ciao"
+    assert partial_reply('{"done": true, "reply_markdown": "Ecco') == "Ecco"
+    assert partial_reply('{"reply_markdown": "Ciao\\nmondo') == "Ciao\nmondo"
+    assert partial_reply('{"reply_markdown": "Ciao \\"qui\\"') == (
+        'Ciao "qui"'
+    )
+    assert partial_reply('{"reply_markdown": "Ciao \\u00e8') == "Ciao è"
+
+
+def test_partial_reply_returns_empty_before_the_field():
+    assert partial_reply("") == ""
+    assert partial_reply('{"actions": []}') == ""
+    assert partial_reply('{"reply_markdown"') == ""
+    assert partial_reply('{"reply_markdown":') == ""
+    assert partial_reply('{"reply_markdown": "Ciao \\u00') == "Ciao "

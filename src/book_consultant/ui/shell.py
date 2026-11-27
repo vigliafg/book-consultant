@@ -7,19 +7,20 @@ from pathlib import Path
 
 import flet as ft
 
-from ..config import APP_NAME, APP_VERSION, AppPaths, Settings, save_settings
+from ..config import (
+    APP_NAME,
+    APP_VERSION,
+    DEFAULT_MODEL,
+    STANDARD_MODEL,
+    AppPaths,
+    Settings,
+    save_settings,
+)
 from ..editor import EditorState
 from ..keys import key_source
 from . import theme
+from .chat import ChatPanel
 from .editor import EditorView
-
-AGENTS = (
-    ("Ricercatore", "Cerca fonti e legge i documenti", ft.Icons.TRAVEL_EXPLORE),
-    ("Integratore", "Costruisce e rivede la struttura", ft.Icons.ACCOUNT_TREE),
-    ("Rifinitore", "Semplifica, espande, dettaglia", ft.Icons.TUNE),
-    ("Illustratore", "Tabelle, immagini, diagrammi", ft.Icons.PALETTE),
-    ("Editore", "Coerenza globale e versione finale", ft.Icons.MENU_BOOK),
-)
 
 VIEWS = (
     ("editor", "Editor", ft.Icons.EDIT_NOTE),
@@ -78,10 +79,11 @@ class Shell:
         self.view = "editor"
         self.chat_open = True
         self.main_area = ft.Container(expand=True)
-        self.chat_panel = self._build_chat_panel()
         self.rail: ft.NavigationRail | None = None
         self._controls: dict[str, ft.Control] = {}
         self.project_chip = ft.Text("Nessun progetto aperto", size=12, color=theme.MUTED)
+        self.model_label = ft.Text(self.settings.model, size=11, color=theme.MUTED)
+        self.privacy_chip = self._privacy_chip()
         state: EditorState | None = None
         if conn is not None:
             try:
@@ -89,11 +91,29 @@ class Shell:
             except Exception:  # pragma: no cover - database non leggibile
                 state = None
         self.editor_view = EditorView(
-            page, paths, state, on_project_change=self._set_project_chip
+            page,
+            paths,
+            state,
+            on_project_change=self._set_project_chip,
+            on_context_change=self._sync_chat_context,
         )
+        self.chat_panel = ChatPanel(
+            page,
+            self.editor_view,
+            settings,
+            on_close=lambda: self._toggle_chat(None),
+        )
+
+    def _sync_chat_context(self) -> None:
+        chat = getattr(self, "chat_panel", None)
+        if chat is not None:
+            chat.refresh_context()
 
     def _set_project_chip(self, name: str | None) -> None:
         self.project_chip.value = name or "Nessun progetto aperto"
+        chat = getattr(self, "chat_panel", None)
+        if chat is not None:
+            chat.on_project_change()
 
     # --- componenti -----------------------------------------------------
 
@@ -176,82 +196,21 @@ class Shell:
             ),
         )
 
-    def _build_chat_panel(self) -> ft.Control:
+    def _privacy_chip(self) -> ft.Control:
+        contributor = self.settings.is_contributor_model
+        color = theme.YELLOW if contributor else theme.GREEN
         return ft.Container(
-            width=360,
-            bgcolor=theme.PANEL,
-            border=ft.Border.only(left=ft.BorderSide(1, theme.BORDER)),
-            content=ft.Column(
-                spacing=0,
-                controls=[
-                    ft.Container(
-                        padding=ft.Padding.symmetric(horizontal=14, vertical=10),
-                        content=ft.Row(
-                            controls=[
-                                ft.Text("Chat", size=14, weight=ft.FontWeight.W_600),
-                                ft.Container(expand=True),
-                                ft.IconButton(
-                                    icon=ft.Icons.CLOSE,
-                                    icon_size=16,
-                                    tooltip="Chiudi chat",
-                                    on_click=self._toggle_chat,
-                                ),
-                            ]
-                        ),
-                    ),
-                    ft.Container(
-                        padding=ft.Padding.symmetric(horizontal=12),
-                        content=ft.Column(
-                            spacing=6,
-                            controls=[
-                                ft.Text(
-                                    "Personalità", size=11, color=theme.MUTED
-                                ),
-                                *[
-                                    self._agent_row(name, detail, icon)
-                                    for name, detail, icon in AGENTS
-                                ],
-                            ],
-                        ),
-                    ),
-                    ft.Container(expand=True),
-                    ft.Container(
-                        padding=12,
-                        border=ft.Border.only(top=ft.BorderSide(1, theme.BORDER)),
-                        content=ft.TextField(
-                            hint_text="La chat arriva con M7",
-                            disabled=True,
-                            multiline=True,
-                            min_lines=2,
-                            max_lines=5,
-                        ),
-                    ),
-                ],
-            ),
-        )
-
-    def _agent_row(self, name: str, detail: str, icon: str) -> ft.Control:
-        return ft.Container(
-            padding=ft.Padding.symmetric(horizontal=10, vertical=6),
-            border_radius=8,
-            bgcolor=theme.PANEL_ALT,
-            content=ft.Row(
-                spacing=8,
-                controls=[
-                    ft.Icon(icon, size=16, color=theme.PURPLE),
-                    ft.Column(
-                        spacing=0,
-                        controls=[
-                            ft.Text(name, size=12, weight=ft.FontWeight.W_500),
-                            ft.Text(detail, size=10, color=theme.MUTED),
-                        ],
-                    ),
-                ],
+            padding=ft.Padding.symmetric(horizontal=8, vertical=2),
+            bgcolor=ft.Colors.with_opacity(0.16, color),
+            border_radius=6,
+            content=ft.Text(
+                "Contributor" if contributor else "Standard",
+                size=10,
+                color=color,
             ),
         )
 
     def _status_bar(self) -> ft.Control:
-        contributor = self.settings.is_contributor_model
         return ft.Container(
             padding=ft.Padding.symmetric(horizontal=14, vertical=6),
             bgcolor=theme.PANEL,
@@ -275,17 +234,8 @@ class Shell:
                         size=11,
                         color=theme.MUTED,
                     ),
-                    ft.Text(self.settings.model, size=11, color=theme.MUTED),
-                    ft.Container(
-                        padding=ft.Padding.symmetric(horizontal=8, vertical=2),
-                        bgcolor=ft.Colors.with_opacity(0.16, theme.YELLOW),
-                        border_radius=6,
-                        content=ft.Text(
-                            "Contributor" if contributor else "Standard",
-                            size=10,
-                            color=theme.YELLOW if contributor else theme.GREEN,
-                        ),
-                    ),
+                    self.model_label,
+                    self.privacy_chip,
                     ft.Text(f"v{APP_VERSION}", size=11, color=theme.BORDER),
                 ],
             ),
@@ -318,18 +268,24 @@ class Shell:
     def on_disconnect(self, _event: ft.Event[ft.Control] | None = None) -> None:
         """Chiusura finestra: flush, checkpoint, brain.json, connessione."""
         try:
+            self.chat_panel.dispose()
             self.editor_view.dispose()
         finally:
             if self.conn is not None:
                 self.conn.close()
                 self.conn = None
 
+    def on_mounted(self) -> None:
+        """Chiamato dopo ``page.add``: sblocca gli aggiornamenti della chat."""
+        self.chat_panel.mount()
+
     def _toggle_chat(self, e: ft.Event[ft.Control] | None = None) -> None:
         self.chat_open = not self.chat_open
-        self.chat_panel.visible = self.chat_open
+        self.chat_panel.panel.visible = self.chat_open
         self.page.update()
 
     def _open_settings(self, e: ft.Event[ft.Control]) -> None:
+        contributor = self.settings.is_contributor_model
         self.page.show_dialog(
             ft.AlertDialog(
                 title=ft.Text("Impostazioni"),
@@ -345,16 +301,45 @@ class Shell:
                         self._settings_row("Database", self.db_status),
                         ft.Text(
                             "Il tier Contributor può usare prompt e output per "
-                            "migliorare i prodotti Meta. Il passaggio al modello "
-                            "standard arriva con M5.",
+                            "migliorare i prodotti Meta. Il cambio è immediato: "
+                            "la chat usa il modello scelto dal prossimo messaggio.",
                             size=11,
-                            color=theme.YELLOW,
+                            color=theme.YELLOW if contributor else theme.MUTED,
                         ),
                     ],
                 ),
-                actions=[ft.TextButton("Chiudi", on_click=lambda _: self.page.pop_dialog())],
+                actions=[
+                    ft.TextButton(
+                        "Chiudi",
+                        on_click=lambda _: self.page.pop_dialog(),
+                    ),
+                    ft.Button(
+                        "Passa al modello standard"
+                        if contributor
+                        else "Usa il modello Contributor",
+                        on_click=lambda _: self._apply_model(
+                            STANDARD_MODEL if contributor else DEFAULT_MODEL
+                        ),
+                    ),
+                ],
             )
         )
+
+    def _apply_model(self, model: str) -> None:
+        self.settings.model = model
+        save_settings(self.paths, self.settings)
+        self.model_label.value = model
+        contributor = self.settings.is_contributor_model
+        color = theme.YELLOW if contributor else theme.GREEN
+        self.privacy_chip.bgcolor = ft.Colors.with_opacity(0.16, color)
+        self.privacy_chip.content = ft.Text(
+            "Contributor" if contributor else "Standard",
+            size=10,
+            color=color,
+        )
+        self.chat_panel.reload_provider()
+        self.page.pop_dialog()
+        self.page.update()
 
     def _settings_row(self, label: str, value: str) -> ft.Control:
         return ft.Row(
@@ -391,7 +376,7 @@ class Shell:
                             spacing=0,
                             controls=[
                                 self.main_area,
-                                self.chat_panel,
+                                self.chat_panel.build(),
                             ],
                         ),
                         self._status_bar(),

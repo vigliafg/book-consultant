@@ -57,6 +57,7 @@ from .protocol import (
     ProtocolError,
     fallback_response,
     parse_response,
+    partial_reply,
     repair_message,
 )
 from .tools import (
@@ -120,6 +121,7 @@ __all__ = [
     "estimate_tokens",
     "fallback_response",
     "parse_response",
+    "partial_reply",
     "proposal_from_message",
     "proposal_status",
     "reject_proposal",
