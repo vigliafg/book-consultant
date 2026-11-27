@@ -4,13 +4,13 @@
 
 ## Ora
 
-- **Fase**: implementazione, ciclo 5.
-- **Ultima ondata completata**: 14 (M7, chat UI).
-- **Prossima ondata**: **15 — M8, export DOCX/PDF/EPUB/HTML/Markdown con preflight e anteprima**.
+- **Fase**: implementazione, ciclo 6.
+- **Ultima ondata completata**: 15 (M8, export e anteprima).
+- **Prossima ondata**: **16 — M9a, ricerca web, note in Sorgenti, citazioni PDF e SSRF**.
 - **Repository**: `https://github.com/vigliafg/book-consultant`, branch `main`.
-- **Codice applicativo**: shell Flet, database SQLite, repository tipizzati, versioning live, Second Brain, editor completo (indice, segnalibri, focus, contesto, chip), import di PDF/DOCX/HTML/MD/TXT con fonti, gateway OpenRouter, orchestrator con sessioni/protocollo/budget, cinque personalità con prompt e tool dedicati, tabelle/diagrammi/richieste immagine, outline, applicazione/rifiuto delle proposte e chat con streaming, sessioni, card proposte e cambio modello.
+- **Codice applicativo**: shell Flet, database SQLite, repository tipizzati, versioning live, Second Brain, editor completo (indice, segnalibri, focus, contesto, chip), import di PDF/DOCX/HTML/MD/TXT con fonti, gateway OpenRouter, orchestrator con sessioni/protocollo/budget, cinque personalità con prompt e tool dedicati, tabelle/diagrammi/richieste immagine, outline, applicazione/rifiuto delle proposte, chat con streaming/sessioni/card e export MD/DOCX/PDF/EPUB/HTML con anteprima.
 - **Report**: [`docs/plans/spike-report.md`](../plans/spike-report.md) — esito GO con sei vincoli.
-- **Ciclo 5**: in corso (onde 13–15).
+- **Ciclo 5**: chiuso, handoff in [`DIARIO.md`](DIARIO.md).
 - **Ciclo 4**: chiuso, handoff in [`DIARIO.md`](DIARIO.md).
 - **Report**: [`docs/plans/spike-report.md`](../plans/spike-report.md) — esito GO con sei vincoli.
 - **Ciclo 3**: chiuso, handoff in [`DIARIO.md`](DIARIO.md).
@@ -61,6 +61,8 @@
 - Contesto per personalità: limiti di fonti/sessioni e, per l'Editore, un estratto di tutte le sezioni entro il budget; il materiale resta delimitato e non fidato.
 - Chat UI separata in `ui/chat.py` (`ChatPanel`) e collegata all'editor: streaming di `reply_markdown` estratto dal JSON parziale, patch ogni ~80 ms, stop del task, selettore delle personalità, sessioni, card proposte con Modifica/Dettagli/Rifiuta/Applica e dialoghi.
 - Il cambio modello è immediato dalle impostazioni: `meta/muse-spark-1.3-contributor` ↔ `meta/muse-spark-1.3`, con avviso persistente e gateway ricreato. La chat aggiorna la pagina solo dopo `mount()`, per non inviare patch a controlli non ancora montati.
+- Export a imbuto unico: `render.py` produce Markdown (frontmatter, indice, tabelle, diagrammi come sorgente, figure con asset o segnaposto); `exporters.py` fa preflight di Pandoc/LaTeX, esporta MD diretto o via Pandoc, copia gli asset e crea un checkpoint. HTML è autonomo con `--embed-resources`; PDF richiede `lualatex`/`pdflatex`.
+- Anteprima come vista dedicata (`ui/preview.py`) e dialogo di export (`ui/export.py`); i formati non disponibili sono esclusi dal menu e spiegati, non falliscono a sorpresa.
 
 ### Risultati del ciclo 1
 
@@ -152,6 +154,14 @@
 - 18 test nuovi; **323 test verdi**; `ruff` pulito.
 - Smoke reale: 33 chunk, 7 aggiornamenti UI, proposta applicata; verifica a schermo con progetto demo.
 
+### Risultati dell'onda 15 (export e anteprima)
+
+- `render.py` con golden Markdown, frontmatter, indice, tabelle, diagrammi come sorgente e figure con asset o segnaposto.
+- `exporters.py` con preflight, MD diretto, DOCX/PDF/EPUB/HTML via Pandoc, copia asset e checkpoint.
+- Anteprima dedicata e dialogo di export; il pulsante è nella barra superiore.
+- 22 test nuovi; **345 test verdi**; `ruff` pulito.
+- Smoke reale: MD 474 B, DOCX 11 KB, HTML 3,6 KB, EPUB 6,1 KB, PDF 16 KB; `file` conferma i formati; revisioni 2 → 7.
+
 ### Da M0 (vincolanti)
 
 - Solo sezioni espanse renderizzate; al massimo ~100 blocchi vivi per sezione.
@@ -178,7 +188,9 @@
 | Immagini richieste ma non ancora generate | noto | `proposal.image` salva prompt/alt/caption con stato `requested`; generazione in M9 |
 | Azioni di lettura non eseguite in un loop | noto | `editor.context` viene filtrato e il contesto utile è già nel prompt; loop di tool in M9 |
 | `proposal.outline` tratta un ID sconosciuto come nuova sezione | noto | Gli ID temporanei sono risolti; genitori/ancore sconosciuti sono rifiutati; la proposta va approvata |
-| Tabella, diagramma e figura non hanno ancora un rendering dedicato | noto | I dati sono persistiti; rendering in M7/M9 |
+| Tabella, diagramma e figura non hanno ancora un rendering dedicato | noto | I dati sono persistiti; rendering in M9 |
+| Diagrammi esportati come sorgente Mermaid | noto | `mmdc` in M9; l'export avvisa e non produce immagini rotte |
+| PDF dipende da LaTeX | mitigato | Preflight: PDF disabilitato senza `lualatex`/`pdflatex`, gli altri formati restano |
 | `flet test` non disponibile nella CLI 1.1.4 | noto | Verifica UI manuale con screenshot; `flet build` in M10 |
 | "Modifica" di una proposta precompila il composer | noto | L'agente produce una nuova proposta; l'editing in-place arriva se serve |
 | Heading PDF inaffidabili | mitigato | `pdfplumber` con dimensione/grassetto in M4; fallback testo piatto + Integratore |

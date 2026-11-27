@@ -21,6 +21,8 @@ from ..keys import key_source
 from . import theme
 from .chat import ChatPanel
 from .editor import EditorView
+from .export import ExportDialog
+from .preview import PreviewPanel
 
 VIEWS = (
     ("editor", "Editor", ft.Icons.EDIT_NOTE),
@@ -103,6 +105,7 @@ class Shell:
             settings,
             on_close=lambda: self._toggle_chat(None),
         )
+        self.preview_panel = PreviewPanel(page, self.editor_view, paths)
 
     def _sync_chat_context(self) -> None:
         chat = getattr(self, "chat_panel", None)
@@ -169,6 +172,12 @@ class Shell:
                         tooltip="Mostra/nascondi chat",
                         icon_color=theme.MUTED,
                         on_click=self._toggle_chat,
+                    ),
+                    ft.IconButton(
+                        icon=ft.Icons.FILE_DOWNLOAD,
+                        tooltip="Esporta documento",
+                        icon_color=theme.MUTED,
+                        on_click=self._open_export,
                     ),
                     ft.IconButton(
                         icon=ft.Icons.SETTINGS_OUTLINED,
@@ -259,6 +268,8 @@ class Shell:
             if "editor" not in self._controls:
                 self._controls["editor"] = self.editor_view.build()
             self.main_area.content = self._controls["editor"]
+        elif self.view == "preview":
+            self.main_area.content = self.preview_panel.build()
         else:
             if self.view not in self._controls:
                 self._controls[self.view] = self._placeholder(self.view)
@@ -283,6 +294,26 @@ class Shell:
         self.chat_open = not self.chat_open
         self.chat_panel.panel.visible = self.chat_open
         self.page.update()
+
+    def _open_export(self, e: ft.Event[ft.Control] | None = None) -> None:
+        state = self.editor_view.state
+        if state is None or not state.is_open:
+            self.page.show_dialog(
+                ft.AlertDialog(
+                    title=ft.Text("Esporta documento"),
+                    content=ft.Text(
+                        "Apri o crea un progetto prima di esportare."
+                    ),
+                    actions=[
+                        ft.TextButton(
+                            "Chiudi",
+                            on_click=lambda _: self.page.pop_dialog(),
+                        )
+                    ],
+                )
+            )
+            return
+        ExportDialog(self.page, self.editor_view, self.paths).show()
 
     def _open_settings(self, e: ft.Event[ft.Control]) -> None:
         contributor = self.settings.is_contributor_model

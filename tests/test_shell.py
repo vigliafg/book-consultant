@@ -82,3 +82,28 @@ def test_toggle_chat_hides_and_shows_the_panel(tmp_path):
         assert page.updates > 0
     finally:
         shell.conn.close()
+
+
+def test_preview_view_uses_the_preview_panel(tmp_path):
+    shell, _page, _settings = _shell(tmp_path)
+    try:
+        shell.view = "preview"
+        shell._render_main()
+
+        assert shell.main_area.content is shell.preview_panel.panel
+        assert "# Capitolo 1" in shell.preview_panel.markdown.value
+    finally:
+        shell.conn.close()
+
+
+def test_export_action_opens_the_dialog(tmp_path):
+    shell, page, _settings = _shell(tmp_path)
+    try:
+        shell._open_export()
+
+        assert page.dialogs
+        dialog = page.dialogs[0]
+        assert isinstance(dialog, ft.AlertDialog)
+        assert dialog.title.value == "Esporta documento"
+    finally:
+        shell.conn.close()

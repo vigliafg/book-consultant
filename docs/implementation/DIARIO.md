@@ -346,6 +346,35 @@ Registro cronologico. Le voci si aggiungono **alla fine di ogni ondata**, non du
 - **Problemi/blocchi**: `flet test` non è disponibile in questa CLI, la verifica UI resta manuale; tabelle, diagrammi e figure non hanno ancora un rendering dedicato (M9); il diff visuale della proposta è ancora il JSON nei dettagli; `~/openr.txt` resta `644 root:root`.
 - **Prossimo passo**: Onda 15 — M8, export DOCX/PDF/EPUB/HTML/Markdown con preflight e anteprima.
 
-## Handoff ciclo 5 — dopo l'onda 15 — _vuoto_
+## Onda 15 — Export e anteprima (M8) — 2026-11-27
+
+- **Obiettivo**: portare il documento fuori dall'app: Markdown, DOCX, PDF, EPUB e HTML, con anteprima, preflight e checkpoint.
+- **Fatto**:
+  - `render.py`: rendering unico `blocchi → Markdown` con frontmatter YAML, indice opzionale, titoli per profondità, liste, citazioni, codice, tabelle con didascalia, diagrammi Mermaid come sorgente, figure con asset o segnaposto; `render_warnings` segnala diagrammi non renderizzati e figure senza file;
+  - `exporters.py`: preflight di Pandoc e del motore LaTeX, formati disponibili, Markdown diretto con copia degli asset, DOCX/PDF/EPUB/HTML via Pandoc (`--standalone`, `--resource-path`, `--toc`, `--pdf-engine`, `--reference-doc`, `--embed-resources` per HTML), errori italiani e **checkpoint** dopo ogni export;
+  - `ui/preview.py`: pannello di anteprima Markdown con conteggio sezioni/parole, aggiornamento e popup a schermo intero; la vista “Anteprima” non è più un placeholder;
+  - `ui/export.py`: dialogo con formati disponibili, indice, frontmatter, percorso modificabile, messaggi di preflight e avvisi, risultato con dimensione; il pulsante di export è nella barra superiore;
+  - `ui/shell.py`: vista anteprima collegata all'editor e dialogo di export; il pulsante resta disabilitato di fatto finché non c'è un progetto (messaggio esplicito).
+- **Verifica**:
+  - 22 test nuovi: golden Markdown, opzioni di rendering, avvisi, preflight con e senza Pandoc/LaTeX, export Markdown con asset, argomenti Pandoc per DOCX/PDF/HTML, reference doc, errori, dialogo e anteprima;
+  - **345 test verdi**, `ruff` pulito;
+  - smoke reale sul progetto demo: esportati **MD 474 B, DOCX 11 KB, HTML 3,6 KB, EPUB 6,1 KB, PDF 16 KB**; `file` conferma Word 2007+, EPUB, HTML e PDF 1.7; 5 checkpoint creati (revisioni 2 → 7).
+- **File**: `src/book_consultant/render.py`, `src/book_consultant/exporters.py`, `src/book_consultant/ui/preview.py`, `src/book_consultant/ui/export.py`, `src/book_consultant/ui/shell.py`, `tests/test_render.py`, `tests/test_exporters.py`, `tests/test_export_view.py`, `tests/test_shell.py`, `tests/fixtures/export/golden.md`.
+- **Decisioni**: il Markdown è l'unico formato di scambio e il golden file lo blocca; l'indice nel corpo è solo per Markdown, per gli altri formati lo gestisce Pandoc; i diagrammi restano sorgente finché M9 non porta `mmdc`; le figure senza asset diventano segnaposto, mai immagini rotte; HTML è autonomo grazie a `--embed-resources`; ogni export crea un checkpoint.
+- **Problemi/blocchi**: i diagrammi non sono ancora renderizzati in DOCX/PDF/EPUB; le immagini AI sono solo richieste; `flet run` può non aprire una seconda finestra nella stessa sessione (verifica UI manuale); il PDF richiede LaTeX e il preflight lo dice.
+- **Prossimo passo**: Onda 16 — M9a, ricerca web, note in Sorgenti, citazioni PDF e protezioni SSRF.
+
+## Handoff ciclo 5 — dopo l'onda 15 — 2026-11-27
+
+**Ciclo 5 concluso: onde 13–15.** La verticale è completa: cinque personalità, chat reale ed export.
+
+- **Onda 13 (M6b)**: profili e prompt delle cinque personalità, tool per tabelle, diagrammi, richieste immagine e outline, contesto per personalità, azioni di sola lettura fuori dalle proposte; 35 test e cinque smoke reali.
+- **Onda 14 (M7)**: chat con streaming di `reply_markdown`, selettore personalità, sessioni, cronologia, contesto live, card proposte con Modifica/Dettagli/Rifiuta/Applica, cambio modello immediato; 18 test, smoke reale e verifica a schermo.
+- **Onda 15 (M8)**: rendering Markdown, export MD/DOCX/PDF/EPUB/HTML, anteprima, preflight e checkpoint; 22 test e smoke reale su tutti i formati.
+- **Stato verificato**: **345 test verdi**, `ruff` pulito, `main` sincronizzato, export reali apribili.
+- **Vincoli da non perdere**: nessun segreto fuori da `keys.py`; `args_json` è una stringa; schema strict; `max_tokens` 3000; un solo repair; nessun tool di filesystem/shell; materiale importato non fidato; ogni modifica passa da una proposta approvata; checkpoint obbligatorio; i diagrammi con etichette non diventano immagini in silenzio.
+- **Rischi aperti**: `~/openr.txt` ancora `644 root:root`; diagrammi non renderizzati nell'export; immagini solo richieste; `mmdc` assente; `flet test`/`flet build` non provati; applicazione multi-azione non atomica.
+- **Prossima ondata**: **16 — M9a, ricerca web e note in Sorgenti** (provider, SSRF, citazioni, PDF paginato), poi M9b immagini/diagrammi/controlli globali e M10 release.
+- **Dopo la compattazione**: leggere `ONDATE.md`, `STATO.md`, questo handoff; poi `git status -sb`, `pytest -q`, `ruff check src tests`.
 
 ## Handoff ciclo 6 — dopo l'onda 18 — _vuoto_

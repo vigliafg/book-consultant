@@ -46,6 +46,8 @@ src/book_consultant/
   context.py                    blocco attivo, cursore, selezione testo, sezioni
   editor.py                     stato dell'editor, testabile senza Flet
   importer.py                   import PDF/DOCX/HTML/MD/TXT in sezioni e fonti
+  render.py                     blocchi → Markdown con frontmatter e indice
+  exporters.py                  preflight e export MD/DOCX/PDF/EPUB/HTML
   llm/                          gateway, agenti, protocollo, contesto, orchestrator, tool, proposte
   db/                           connessione SQLite e schema v1
   repo/                         repository (progetti, documenti, sezioni, blocchi, revisioni, fonti, asset)
@@ -53,6 +55,8 @@ src/book_consultant/
   ui/shell.py                   rail, area lavoro, chat, barra di stato
   ui/chat.py                    chat: streaming, sessioni, personalità, proposte
   ui/editor.py                  vista editor: sezioni lazy, blocchi, indice, focus, import
+  ui/preview.py                 anteprima Markdown e popup a schermo intero
+  ui/export.py                  dialogo di export con formati e preflight
 tools/check_env.py              CLI ambiente
 spikes/                         sonde M0 (non codice applicativo)
 tests/                          pytest
