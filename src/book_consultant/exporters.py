@@ -38,6 +38,25 @@ FORMAT_SUFFIX = {
 }
 PANDOC_FORMATS = frozenset({"docx", "pdf", "epub", "html"})
 EXPORT_TIMEOUT = 180
+FIGURE_WITH_CAPTION = re.compile(
+    r"!\[[^\]\n]*\]\((?P<src>[^)\s]+)\)\n\n\*(?P<caption>[^*\n]+)\*"
+)
+
+
+def normalize_figures(markdown: str) -> str:
+    """Per Pandoc: la didascalia diventa il testo alternativo della figura.
+
+    Il rendering Markdown emette ``![alt](path)`` seguito da ``*didascalia*``.
+    Con ``implicit_figures`` Pandoc userebbe l'alt come didascalia e la riga in
+    corsivo resterebbe come paragrafo separato: la figura apparirebbe con due
+    didascalie (e quella in corsivo orfana nella pagina precedente). Qui la
+    didascalia prende il posto dell'alt, così ogni figura ne ha una sola.
+    """
+    def replace(match: re.Match[str]) -> str:
+        caption = " ".join(match.group("caption").split())
+        return f"![{caption}]({match.group('src')})"
+
+    return FIGURE_WITH_CAPTION.sub(replace, markdown)
 
 
 class ExportError(ValueError):
@@ -195,7 +214,7 @@ def _run_pandoc(
     with tempfile.TemporaryDirectory(prefix="book-consultant-export-") as temp:
         root = Path(temp)
         source = root / "document.md"
-        source.write_text(markdown, encoding="utf-8")
+        source.write_text(normalize_figures(markdown), encoding="utf-8")
         _copy_assets(paths, root)
         target = destination.resolve()
         args: list[str] = [
@@ -274,4 +293,5 @@ __all__ = [
     "check_export_environment",
     "default_export_path",
     "export_document",
+    "normalize_figures",
 ]

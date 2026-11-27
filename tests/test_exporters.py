@@ -15,6 +15,7 @@ from book_consultant.exporters import (
     check_export_environment,
     default_export_path,
     export_document,
+    normalize_figures,
 )
 
 
@@ -292,3 +293,22 @@ def test_export_inside_the_data_dir_does_not_copy_assets_into_itself(tmp_path):
         assert destination.exists()
     finally:
         conn.close()
+
+
+def test_normalize_figures_moves_the_caption_into_the_alt_text():
+    markdown = (
+        "# Sezione\n\n"
+        "![Ritratto](assets/figures/a.jpg)\n\n"
+        "*Agostino nella biblioteca.*\n\n"
+        "Testo dopo la figura."
+    )
+
+    normalized = normalize_figures(markdown)
+
+    assert (
+        "![Agostino nella biblioteca.](assets/figures/a.jpg)" in normalized
+    )
+    assert normalized.count("Agostino nella biblioteca") == 1
+    assert "Testo dopo la figura." in normalized
+    assert normalize_figures("nessuna figura") == "nessuna figura"
+    assert normalize_figures("![t](a.png)") == "![t](a.png)"

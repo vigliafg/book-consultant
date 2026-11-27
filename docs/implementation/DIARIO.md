@@ -446,6 +446,14 @@ Registro cronologico. Le voci si aggiungono **alla fine di ogni ondata**, non du
 - **Problemi/blocchi**: `~/openr.txt` resta `644 root:root`; il binario non è firmato; l'editor continua a non mostrare immagini e diagrammi inline; `mmdc` non installato; i backup non sono cifrati.
 - **Prossimo passo**: release v1.0.0 e handoff di ciclo 6; backlog v1.1 in `docs/release-checklist.md`.
 
+## Correzione post-release — didascalie doppie nell'export — 2026-11-27
+
+- **Origine**: test end-to-end su un saggio di 10 pagine sulle *Confessioni* di Agostino (ricerca reale, 3 figure AI, 1 diagramma `dot`, export MD/DOCX/PDF/HTML). Nel PDF ogni figura compariva con due didascalie e quella in corsivo restava orfana nella pagina precedente.
+- **Causa**: `render.py` emette `![alt](path)` seguito da `*didascalia*`; con `implicit_figures` Pandoc usa l'alt come didascalia della figura e la riga in corsivo resta un paragrafo a sé.
+- **Correzione**: `exporters.normalize_figures()` porta la didascalia nel testo alternativo prima di scrivere il Markdown temporaneo per Pandoc; vale per DOCX, PDF, EPUB e HTML. Il `.md` esportato resta invariato (alt + didascalia in corsivo) e il diagramma conserva titolo e didascalia.
+- **Verifica**: test nuovo in `tests/test_exporters.py`; 455 test verdi, `ruff` pulito; PDF rigenerato con una sola didascalia per figura (11 pagine).
+- **File**: `src/book_consultant/exporters.py`, `tests/test_exporters.py`.
+
 ## Handoff ciclo 6 — dopo l'onda 18 — 2026-11-27
 
 **Ciclo 6 concluso: onde 16–18. v1.0.0 rilasciata.**
