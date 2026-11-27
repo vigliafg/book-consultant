@@ -58,6 +58,25 @@ Registro cronologico. Le voci si aggiungono **alla fine di ogni ondata**, non du
   - `openr.txt` resta `644 root:root`.
 - **Prossimo passo**: Onda 2 — scaffolding M1 (`pyproject.toml`, shell Flet, tema, SQLite, `check_env`, `AGENTS.md`).
 
+## Onda 2 — Scaffolding M1 — 2026-11-27
+
+- **Obiettivo**: creare le fondamenta dell'app: pacchetto Python, shell Flet, tema, database, verifica ambiente.
+- **Fatto**:
+  - `pyproject.toml` con dipendenze, `pytest`, `ruff` e console script; pacchetto installato in editable;
+  - shell Flet: rail verticale (Editor, Indice, Anteprima, Second Brain, Sorgenti), area di lavoro con placeholder, chat collassabile con le cinque personalità, barra di stato con database, chiave, modello e badge Contributor;
+  - tema scuro con palette dedicata e toggle chiaro/scuro persistito in `settings.json`;
+  - SQLite schema v1: 10 tabelle, foreign key, indici, FTS5 `brain_index` con rimozione dei diacritici;
+  - `AppPaths` con override `BOOK_CONSULTANT_HOME`, impostazioni JSON con scrittura atomica;
+  - `keys.py`: chiave da ambiente → `~/openr.txt` → keyring, mascherata, mai loggata;
+  - `env_check.py` + `tools/check_env.py`: Python, Flet, FTS5, Pandoc, LaTeX, Node, Chrome, `dot`, `mmdc`, chiave e modelli;
+  - `AGENTS.md` con comandi, struttura, regole e lezioni Flet di M0;
+  - README aggiornato con setup, avvio, dati e struttura.
+- **File**: `pyproject.toml`, `AGENTS.md`, `src/main.py`, `src/book_consultant/*`, `src/book_consultant/db/*`, `src/book_consultant/ui/*`, `tools/check_env.py`, `tests/*`, `README.md`.
+- **Test**: `pytest -q` → 30 verdi; `python tools/check_env.py` → tutto ok tranne `mmdc` (atteso); app avviata con `flet run src/main.py`, screenshot `/tmp/opencode/app_m1b.png`.
+- **Decisioni**: un solo database per installazione con `project_id`; migrazioni via `PRAGMA user_version`; impostazioni applicative in JSON, impostazioni di progetto nel DB; tema scuro predefinito; placeholder espliciti per le funzioni delle ondate future.
+- **Problemi/blocchi**: la barra del titolo della finestra resta chiara (chrome di sistema, non tema Flet); `python -m book_consultant` ignora gli argomenti e apre la UI; `mmdc` ancora assente.
+- **Prossimo passo**: Onda 3 — M2a, modello dati tipizzato, repository e test CRUD.
+
 ## Handoff ciclo 1 — dopo l'onda 3 — _vuoto_
 
 ## Handoff ciclo 2 — dopo l'onda 6 — _vuoto_

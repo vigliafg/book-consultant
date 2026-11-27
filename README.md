@@ -2,7 +2,7 @@
 
 Assistente desktop alla costruzione di documenti e libri: editor a sezioni collassabili, chat con cinque personalità AI, Second Brain sempre consultabile, versioning live, anteprima ed export.
 
-**Stato: pianificazione.** Non c'è ancora codice applicativo; il repository contiene il piano e il mockup dell'interfaccia.
+**Stato: M1 — fondamenta.** La shell Flet si apre, il database SQLite viene creato, l'ambiente è verificabile. Editor, chat ed export arrivano nelle ondate successive.
 
 ## Documenti
 
@@ -14,22 +14,49 @@ Assistente desktop alla costruzione di documenti e libri: editor a sezioni colla
 - [Mockup navigabile](docs/mockups/ui-mockup.html)
 - [Schermate del mockup](docs/mockups/README.md)
 
-## Stack previsto
+## Requisiti
 
-- Python 3.14 + Flet 1.1.x
-- SQLite (WAL, FTS5) per progetto
-- Markdown come formato interno; Pandoc per l'export; `markitdown` per l'import
-- Provider AI: OpenRouter, modelli configurabili (testo e immagini)
+- Python 3.12
+- Linux con ambiente grafico (testato su KDE/Wayland); Flet 1.1.4
+- Per l'export: Pandoc e una distribuzione LaTeX
+- Per i diagrammi: Graphviz `dot`; `mmdc` per Mermaid
+- Chiave OpenRouter in `OPENROUTER_API_KEY`, `~/openr.txt` (permessi `600`) o keyring
 
-## Mockup
+## Setup
 
-Apri `docs/mockups/ui-mockup.html` nel browser. È un file unico, senza dipendenze esterne; la tela è 1440×900 e si adatta alla finestra.
+```bash
+uv venv --python 3.12 .venv
+source .venv/bin/activate
+uv pip install -e ".[dev]"
+python tools/check_env.py
+```
 
-## Prossimi passi
+## Avvio
 
-1. ~~Spike tecnico M0~~ (fatto: [report](docs/plans/spike-report.md)).
-2. Fondamenta M1 (scaffolding Flet, SQLite, tema, shell).
-3. Modello, versioning e Second Brain (M2), poi l'editor (M3).
+```bash
+flet run src/main.py
+# oppure
+python -m book_consultant
+```
+
+I dati stanno in `~/.local/share/book-consultant/` (override con
+`BOOK_CONSULTANT_HOME`): database SQLite, asset, export, log.
+
+## Test
+
+```bash
+pytest -q
+```
+
+## Struttura
+
+```
+src/book_consultant/   app, config, chiavi, database, UI
+src/main.py            entry point per `flet run`
+tools/check_env.py     ispezione dell'ambiente
+spikes/                sonde tecniche M0
+tests/                 test unitari
+```
 
 ## Licenza
 

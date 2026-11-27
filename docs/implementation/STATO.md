@@ -5,15 +5,17 @@
 ## Ora
 
 - **Fase**: implementazione, ciclo 1.
-- **Ultima ondata completata**: 1 (spike tecnico M0).
-- **Prossima ondata**: **2 — Scaffolding M1**.
+- **Ultima ondata completata**: 2 (scaffolding M1).
+- **Prossima ondata**: **3 — M2a, modello dati e repository**.
 - **Repository**: `https://github.com/vigliafg/book-consultant`, branch `main`.
-- **Codice applicativo**: assente; esistono solo le sonde `spikes/` e il report M0.
+- **Codice applicativo**: shell Flet funzionante, schema SQLite v1, configurazione, chiavi, `check_env`.
 - **Report**: [`docs/plans/spike-report.md`](../plans/spike-report.md) — esito GO con sei vincoli.
 
 ## Ambiente
 
 - Python venv: `.venv/` con Python 3.12.13 (ignorato da git).
+- Pacchetto: installato in editable (`uv pip install -e . --no-deps`); comando `book-consultant` disponibile.
+- Dati runtime: `~/.local/share/book-consultant/` (`BOOK_CONSULTANT_HOME` per override).
 - Flet: 1.1.4 (SDK, CLI, desktop, web); `flet-code-editor` 1.1.4.
 - Flutter: riportato da `flet --version` come 3.47.9; binario `flutter` non nel PATH; `flet test`/`flet build` non provati.
 - `flet doctor`: nessun problema segnalato.
@@ -34,6 +36,9 @@
 
 - 18 ondate, 6 cicli; stop e compattazione dopo le ondate 3, 6, 9, 12, 15, 18.
 - Un documento primario per progetto; UI italiana; tema scuro; chat collassabile; anteprima pannello + popup.
+- Un solo database SQLite per installazione; `project_id` discrimina; schema versionato con `PRAGMA user_version`.
+- Impostazioni applicative in `settings.json` (scrittura atomica); impostazioni di progetto in `projects.settings_json`.
+- Tema scuro predefinito con palette in `ui/theme.py`; toggle chiaro/scuro persistito.
 - Diagrammi: `mmdc → dot → figura AI esplicita → sorgente`.
 - `flet-webview` escluso: non supporta Linux né Windows.
 - Web ricerca: DuckDuckGo default, provider a chiave opzionali, attiva da M9.
