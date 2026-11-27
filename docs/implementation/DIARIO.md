@@ -236,6 +236,27 @@ Registro cronologico. Le voci si aggiungono **alla fine di ogni ondata**, non du
 - **Prossima ondata**: **10 — M5a gateway OpenRouter** (chiave, streaming, structured outputs, errori), poi M5b orchestrator e M6a agenti.
 - **Dopo la compattazione**: leggere `ONDATE.md`, `STATO.md`, questo handoff; poi `git status -sb`, `pytest -q`, `ruff check src tests`.
 
+## Onda 10 — Gateway OpenRouter (M5a) — 2026-11-27
+
+- **Obiettivo**: un solo punto di accesso al provider, con streaming, structured outputs, retry, timeout e errori comprensibili, senza mai esporre la chiave.
+- **Fatto**:
+  - nuovo pacchetto `llm/`: `errors.py` con gerarchia tipizzata (`MissingKeyError`, `AuthenticationError`, `CreditError`, `RateLimitError`, `ProviderUnavailableError`, `GatewayTimeoutError`, `NetworkError`, `InvalidResponseError`);
+  - `client.py`: `LLMGateway` asincrono su `/chat/completions` con `httpx`; chiave da `load_api_key()` o iniettata; header `Authorization`, `HTTP-Referer`, `X-Title`; `ProviderConfig` per base URL, modello, timeout, retry e backoff;
+  - streaming SSE con eventi `text`, `reasoning`, `usage`, `done`; eventi multi-riga, commenti keep-alive e sentinella `[DONE]` gestiti; un solo evento finale `done` con `finish_reason` e usage;
+  - `complete()` consuma lo stream e restituisce testo, ragionamento, usage (token e costo OpenRouter), modello e `finish_reason`;
+  - structured outputs passati via `response_format`; `max_tokens` predefinito 3000; `reasoning.effort=low` predefinito, disattivabile per provider locali;
+  - retry su 429/5xx, timeout e errori di rete con backoff esponenziale e rispetto di `Retry-After` (cap 30 s); nessun retry dopo l'emissione di testo; 401/402/403 non ritentati;
+  - messaggi d'errore in italiano con dettaglio del provider ripulito dalla chiave e troncato; nessun log di header o segreti;
+  - `tools/smoke_gateway.py`: una chiamata reale con schema JSON strict, stampa solo origine della chiave, latenza, token e costo.
+- **Verifica**:
+  - 17 test con `httpx.MockTransport`: chiave assente, payload e header, structured output, ordine degli eventi, stream multi-riga, retry 429 con `Retry-After`, retry esaurito, 401 non ritentato, 402, 5xx, timeout, rete assente, errore dentro lo stream, JSON non valido dopo testo, provider custom;
+  - **207 test verdi**, `ruff` pulito;
+  - smoke reale: `meta/muse-spark-1.3-contributor`, 3,17 s, 87 + 229 = 316 token, $0,000055, JSON valido al primo colpo.
+- **File**: `src/book_consultant/llm/__init__.py`, `src/book_consultant/llm/client.py`, `src/book_consultant/llm/errors.py`, `tests/test_gateway.py`, `tools/smoke_gateway.py`.
+- **Decisioni**: il gateway resta provider-agnostico (OpenAI-compatible) e non conosce il protocollo degli agenti; la validazione JSON e l'unico repair appartengono all'orchestrator (M5b). Il retry non riparte mai dopo testo già mostrato. La chiave è l'unico segreto e non entra in eccezioni, log o payload.
+- **Problemi/blocchi**: `~/openr.txt` resta `644 root:root`; lo smoke ha usato la chiave da ambiente. Il costo per chiamata è trascurabile ma il tier Contributor resta soggetto all'avviso privacy previsto in UI.
+- **Prossimo passo**: Onda 11 — M5b, orchestrator (protocollo JSON, sessioni, budget di contesto, proposta base).
+
 ## Handoff ciclo 4 — dopo l'onda 12 — _vuoto_
 
 ## Handoff ciclo 5 — dopo l'onda 15 — _vuoto_

@@ -5,10 +5,10 @@
 ## Ora
 
 - **Fase**: implementazione, ciclo 4.
-- **Ultima ondata completata**: 9 (M4, import).
-- **Prossima ondata**: **10 — M5a, gateway OpenRouter (chiave, streaming, structured outputs, errori)**.
+- **Ultima ondata completata**: 10 (M5a, gateway OpenRouter).
+- **Prossima ondata**: **11 — M5b, orchestrator (protocollo JSON, sessioni, budget di contesto, proposta base)**.
 - **Repository**: `https://github.com/vigliafg/book-consultant`, branch `main`.
-- **Codice applicativo**: shell Flet, database SQLite, repository tipizzati, versioning live, Second Brain, editor completo (indice, segnalibri, focus, contesto, chip) e import di PDF/DOCX/HTML/MD/TXT con fonti.
+- **Codice applicativo**: shell Flet, database SQLite, repository tipizzati, versioning live, Second Brain, editor completo (indice, segnalibri, focus, contesto, chip), import di PDF/DOCX/HTML/MD/TXT con fonti e gateway LLM OpenRouter con streaming ed errori tipizzati.
 - **Report**: [`docs/plans/spike-report.md`](../plans/spike-report.md) — esito GO con sei vincoli.
 - **Ciclo 3**: chiuso, handoff in [`DIARIO.md`](DIARIO.md).
 
@@ -48,6 +48,8 @@
 - Indice, segnalibri e focus sono derivati dallo stato dell'editor: `sections.collapsed` e `sections.bookmarked` persistono, nessuna tabella separata; collassa/espandi tutto è una sola transazione; `Ctrl+S` fa flush + checkpoint.
 - `EditorContext` è la fonte unica della selezione: blocco attivo, cursore, `TextRange`, blocchi e sezioni; il chip deriva dal contesto, il payload per gli agenti include revisione e hash e `check_target` rifiuta proposte obsolete (`Conflict`).
 - Import senza LLM: dispatch per estensione, MarkItDown con fallback Pandoc, PDF con `pypdf` + `pdfplumber` (dimensione/grassetto per i titoli), copia dell'originale in `sources/` con hash, checkpoint finale. Niente OCR né immagini in v1.
+- Gateway LLM unico e provider-agnostico (`llm/client.py`): streaming SSE, structured outputs via `response_format`, `max_tokens` 3000, `reasoning.effort=low`, retry su 429/5xx/rete solo prima del testo, timeout, usage con costo. La chiave arriva solo da `keys.load_api_key()` o injection nei test e viene ripulita da ogni messaggio.
+- Il protocollo degli agenti (validazione JSON, un repair, proposte) resta fuori dal gateway e vive nell'orchestrator (M5b).
 
 ### Risultati del ciclo 1
 
@@ -99,6 +101,14 @@
 - 13 test sul motore e 2 sull'anteprima/UI; **190 test verdi**; `ruff` pulito.
 - Verifica a schermo con un import reale: progetto con 7 sezioni e pulsante “Importa”.
 
+### Risultati dell'onda 10 (gateway OpenRouter)
+
+- `LLMGateway` con streaming SSE, structured outputs, `max_tokens` 3000, reasoning basso, usage e costo.
+- Errori tipizzati per chiave assente, 401, 402, 403, 429, 5xx, timeout, rete e stream corrotto; dettagli ripuliti dalla chiave.
+- Retry con backoff e `Retry-After` solo prima di mostrare testo; nessun retry su errori di autenticazione o credito.
+- 17 test con provider finto; **207 test verdi**; `ruff` pulito.
+- Smoke reale: 3,17 s, 316 token, $0,000055, JSON strict valido al primo colpo.
+
 ### Da M0 (vincolanti)
 
 - Solo sezioni espanse renderizzate; al massimo ~100 blocchi vivi per sezione.
@@ -118,7 +128,7 @@
 | `flet test`/`flet build` non provati | noto | Provare in M10, o prima se serve |
 | Contributor: prompt/output usati da Meta | accettato | Avviso UI + switch al modello standard |
 | Immagini 1K per la stampa | noto | Modello superiore per singola figura in M9 |
-| Latenza LLM 8–13 s | noto | Streaming, indicatore attività, contesto mirato; verificare in M5 |
+| Latenza LLM 8–13 s | mitigato | Streaming, indicatore attività, contesto mirato; smoke M5a a 3,17 s su risposta breve |
 | Heading PDF inaffidabili | mitigato | `pdfplumber` con dimensione/grassetto in M4; fallback testo piatto + Integratore |
 | Import senza OCR | noto | PDF scansionati marcati `needs_ocr`, nessun OCR in v1 |
 | Import senza immagini | noto | DOCX/HTML: solo testo in M4; immagini estratte in M9 |
@@ -147,6 +157,10 @@ python tools/crash_test_versioning.py
 
 # ambiente
 python tools/check_env.py
+
+# smoke gateway (una chiamata reale, senza stampare la chiave)
+python tools/smoke_gateway.py
+python tools/smoke_gateway.py --standard   # modello non-Contributor
 ```
 
 ## Handoff per la compattazione

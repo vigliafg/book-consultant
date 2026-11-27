@@ -2,7 +2,7 @@
 
 Assistente desktop alla costruzione di documenti e libri: editor a sezioni collassabili, chat con cinque personalità AI, Second Brain sempre consultabile, versioning live, anteprima ed export.
 
-**Stato: M4 — import.** Shell Flet, database SQLite, repository tipizzati, versioning live, Second Brain, editor completo (indice, segnalibri, focus, contesto) e import di PDF/DOCX/HTML/MD/TXT funzionano. Chat ed export arrivano nelle ondate successive.
+**Stato: M5a — gateway LLM.** Shell Flet, database SQLite, repository tipizzati, versioning live, Second Brain, editor completo (indice, segnalibri, focus, contesto), import di PDF/DOCX/HTML/MD/TXT e gateway OpenRouter con streaming funzionano. Orchestrator, chat ed export arrivano nelle ondate successive.
 
 ## Documenti
 
@@ -54,6 +54,7 @@ pytest -q
 src/book_consultant/   app, config, chiavi, database, UI
 src/main.py            entry point per `flet run`
 tools/check_env.py     ispezione dell'ambiente
+tools/smoke_gateway.py una chiamata reale al provider, senza stampare la chiave
 spikes/                sonde tecniche M0
 tests/                 test unitari
 ```
